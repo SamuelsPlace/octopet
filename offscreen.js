@@ -99,57 +99,27 @@ async function evaluateBatch(featuresList, brainState, actionBiases, lastAction)
       const isMystery = maxProb < 0.75;
       const conceptLabel = isMystery ? 'mystery' : (CONCEPTS[maxIdx] || 'mystery');
 
-      let bestTargetScore = -Infinity;
-      let bestTargetAction = 'observe';
-
+      const outcomes8 = [];
       for (let a = 0; a < A; a++) {
         const oOffset = (i * A + a) * 5;
-        const outNourish = oData[oOffset + 0];
-        const outPlay = oData[oOffset + 1];
-        const outBuild = oData[oOffset + 2];
-        const outPain = oData[oOffset + 3];
-        const outCuriosity = oData[oOffset + 4];
-
-        const actionName = ACTIONS[a];
-        let curiosityAdj = outCuriosity;
-        if (isMystery) curiosityAdj += 0.25;
-        if (actionName === lastAction) curiosityAdj *= 0.5;
-
-        const bias = (actionBiases && actionBiases[actionName]) || 0;
-        const score =
-          outNourish * (0.4 + (brainState.hunger ?? 0.4) + (1 - (brainState.moisture ?? 0.7))) +
-          outPlay * (0.3 + (brainState.boredom ?? 0.3)) +
-          outBuild * 0.4 -
-          1.5 * outPain +
-          0.25 * curiosityAdj +
-          bias;
-
-        if (score > bestTargetScore) {
-          bestTargetScore = score;
-          bestTargetAction = actionName;
-        }
+        outcomes8.push([
+          oData[oOffset + 0],
+          oData[oOffset + 1],
+          oData[oOffset + 2],
+          oData[oOffset + 3],
+          oData[oOffset + 4]
+        ]);
       }
 
       perTarget.push({
         concept: conceptLabel,
         confidence: maxProb,
-        action: bestTargetAction
+        outcomes8
       });
-
-      if (!bestOverall || bestTargetScore > bestOverall.score) {
-        bestOverall = {
-          index: i,
-          score: bestTargetScore,
-          action: bestTargetAction,
-          concept: conceptLabel,
-          confidence: maxProb
-        };
-      }
     }
 
     return {
       ok: true,
-      best: bestOverall,
       perTarget
     };
   } catch (err) {

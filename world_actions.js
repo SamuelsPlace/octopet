@@ -7,8 +7,8 @@ class PetWorldActions {
     this.combosCollected = {};
     this.comboCooldowns = {};
     this.learnedConcepts = {};
-    this.actionBias = {}; // { [action]: number }
-    this.experienceBuffer = []; // up to 500 entries
+    this.experienceBuffer = []; // up to 500 entries: { features16, action, predicted, actual, ts }
+    this.lastExecutedExp = null; // { record, time }
 
     this.hotCrumbsCaught = 0;
     this.edgeSurfStart = 0;
@@ -21,7 +21,9 @@ class PetWorldActions {
     // Detect F5 / page unload within 5s of dragging an element (layout-break penalty)
     window.addEventListener('beforeunload', () => {
       if (this.lastDragTime && performance.now() - this.lastDragTime < 5000) {
-        this.recordExperience('drag', -0.8, 'f5_reload');
+        if (this.lastExecutedExp && this.lastExecutedExp.record) {
+          this.lastExecutedExp.record.actual[3] = Math.min(1, this.lastExecutedExp.record.actual[3] + 0.6);
+        }
         this.saveMemorySync();
       }
     });
@@ -30,10 +32,9 @@ class PetWorldActions {
   loadMemory() {
     if (!chrome.storage || !chrome.storage.local) return;
     chrome.storage.local.get(
-      ['petExperienceBuffer', 'petActionBias', 'petCombos', 'petConcepts'],
+      ['petExperienceBuffer', 'petCombos', 'petConcepts'],
       (res) => {
         if (Array.isArray(res.petExperienceBuffer)) this.experienceBuffer = res.petExperienceBuffer;
-        if (res.petActionBias) this.actionBias = res.petActionBias;
         if (res.petCombos) this.combosCollected = res.petCombos;
         if (res.petConcepts) this.learnedConcepts = res.petConcepts;
       }
@@ -44,7 +45,6 @@ class PetWorldActions {
     if (!chrome.storage || !chrome.storage.local) return;
     chrome.storage.local.set({
       petExperienceBuffer: this.experienceBuffer.slice(-500),
-      petActionBias: this.actionBias,
       petCombos: this.combosCollected,
       petConcepts: this.learnedConcepts
     });
@@ -53,7 +53,7 @@ class PetWorldActions {
   resetMemory() {
     this.restoreAllStyles();
     this.experienceBuffer = [];
-    this.actionBias = {};
+    this.lastExecutedExp = null;
     this.combosCollected = {};
     this.learnedConcepts = {};
     this.trophies = [];
@@ -122,20 +122,37 @@ class PetWorldActions {
     return true;
   }
 
-  recordExperience(action, reward, reason) {
-    this.experienceBuffer.push({
+  recordExperience(features16, action, predicted5, actual5, now) {
+    const rec = {
+      features16: Array.isArray(features16) ? features16.slice(0, 16) : new Array(16).fill(0),
       action,
-      reward,
-      reason,
+      predicted: Array.isArray(predicted5) ? predicted5.slice(0, 5) : [0, 0, 0, 0, 0],
+      actual: Array.isArray(actual5) ? actual5.slice(0, 5) : [0, 0, 0, 0, 0],
       ts: Date.now()
-    });
+    };
+    this.experienceBuffer.push(rec);
     if (this.experienceBuffer.length > 500) {
       this.experienceBuffer.shift();
     }
+    this.lastExecutedExp = { record: rec, time: now };
+    return rec;
   }
 
-  getActionBias(action) {
-    return this.actionBias[action] || 0;
+  applyUserFeedback(type, now) {
+    if (!this.lastExecutedExp || now - this.lastExecutedExp.time > 5000) return;
+    const rec = this.lastExecutedExp.record;
+    if (!rec || !Array.isArray(rec.actual)) return;
+
+    if (type === 'poke') {
+      // Negative feedback: head poke within 5s after action
+      rec.actual[3] = Math.min(1, (rec.actual[3] || 0) + 0.5); // out_pain up
+      rec.actual[1] = Math.max(0, (rec.actual[1] || 0) - 0.3); // out_play down
+    } else if (type === 'pet') {
+      // Positive feedback: gentle petting within 5s after action
+      rec.actual[1] = Math.min(1, (rec.actual[1] || 0) + 0.35); // out_play up
+      rec.actual[4] = Math.min(1, (rec.actual[4] || 0) + 0.2);  // out_curiosity up
+      rec.actual[3] = Math.max(0, (rec.actual[3] || 0) - 0.25); // out_pain down
+    }
   }
 
   applyTempStyle(el, styles, durationMs) {
@@ -292,13 +309,21 @@ class PetWorldActions {
 
     // Check heat / burn hazard (caret_heat > 0.65 or inside playing video)
     const f = target.features || [];
+    const features16 = f.slice(0, 16);
     const isHot = f[13] > 0.5 || f[16] > 0.65;
+    const rules = typeof PetWorldRules !== 'undefined' ? PetWorldRules : null;
+    const actual = rules
+      ? rules.computeRealOutcome(concept, action, { isHot })
+      : [0, 0, 0, isHot ? 0.8 : 0.1, 0.2];
+    const predicted = decision.predicted || actual;
+
     if (isHot && (action === 'touch' || action === 'consume' || action === 'drag')) {
       brain.fear = Math.min(1, brain.fear + 0.45);
       brain.head.vx += (brain.head.x < target.center.x ? -1 : 1) * 140;
       brain.head.vy -= 80;
       this.hotCrumbsCaught = 0;
-      this.recordExperience(action, -0.7, 'burn');
+      actual[3] = Math.max(actual[3], 0.85);
+      this.recordExperience(features16, action, predicted, actual, now);
       return;
     }
 
@@ -309,6 +334,7 @@ class PetWorldActions {
       brain.setActiveTarget(target.center.x, target.center.y, 2500);
     }
 
+    let executed = true;
     switch (action) {
       case 'touch':
         brain.spot = { x: target.center.x, y: target.center.y };
@@ -317,7 +343,6 @@ class PetWorldActions {
           transition: 'transform 0.12s ease-out',
           transform: 'rotate(4deg) scale(1.03)'
         }, 250);
-        this.recordExperience('touch', 0.2, 'explore');
         break;
 
       case 'consume':
@@ -325,7 +350,6 @@ class PetWorldActions {
         brain.hunger = Math.max(0, brain.hunger - 0.12);
         brain.moisture = Math.min(1, brain.moisture + 0.15);
         brain.chew = 1.2;
-        // Smooth hue shift from target color
         if (typeof f[5] === 'number') {
           brain.goalHue = Math.round(f[5] * 360);
         }
@@ -339,7 +363,6 @@ class PetWorldActions {
         if (concept === 'screen' || f[12] > 0.5) {
           this.tryTriggerCombo('oasis', 15000, now);
         }
-        this.recordExperience('consume', 0.4, 'nourish');
         break;
 
       case 'kick': {
@@ -351,7 +374,6 @@ class PetWorldActions {
           transition: 'transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1)',
           transform: `translate(${dirX}px, ${dirY}px) rotate(${dirX > 0 ? 7 : -7}deg)`
         }, 800);
-        this.recordExperience('kick', 0.25, 'play');
         break;
       }
 
@@ -364,7 +386,8 @@ class PetWorldActions {
             const evicted = this.trophies.shift();
             if (evicted && evicted.el) this.restoreElementStyle(evicted.el);
           }
-          this.recordExperience('drag', 0.35, 'build');
+        } else {
+          executed = false;
         }
         break;
 
@@ -376,7 +399,8 @@ class PetWorldActions {
             const evicted = this.trophies.shift();
             if (evicted && evicted.el) this.restoreElementStyle(evicted.el);
           }
-          this.recordExperience('stack', 0.35, 'build');
+        } else {
+          executed = false;
         }
         break;
 
@@ -391,7 +415,6 @@ class PetWorldActions {
         } else {
           this.edgeSurfStart = 0;
         }
-        this.recordExperience('observe', 0.15, 'curiosity');
         break;
 
       case 'hide':
@@ -408,9 +431,14 @@ class PetWorldActions {
               a: 0.75
             });
           }
-          this.recordExperience('prank', 0.3, 'prank');
+        } else {
+          executed = false;
         }
         break;
+    }
+
+    if (executed) {
+      this.recordExperience(features16, action, predicted, actual, now);
     }
 
     this.checkCombos(now);
@@ -421,7 +449,6 @@ class PetWorldActions {
     if (now - last < cooldownMs) return false;
     this.comboCooldowns[name] = now;
     this.combosCollected[name] = (this.combosCollected[name] || 0) + 1;
-    this.recordExperience('combo_' + name, 1.0, 'combo');
     this.saveMemorySync();
     return true;
   }
@@ -450,14 +477,8 @@ class PetWorldActions {
         this.sleepStartTime = now;
         this.consolidatedThisSleep = false;
       }
-      // After 3 minutes (180,000 ms) of sleep, consolidate experience buffer
       if (!this.consolidatedThisSleep && now - this.sleepStartTime > 180000) {
         this.consolidatedThisSleep = true;
-        for (const exp of this.experienceBuffer) {
-          const prev = this.actionBias[exp.action] || 0;
-          this.actionBias[exp.action] = Math.max(-0.5, Math.min(0.5, prev + exp.reward * 0.05));
-        }
-        this.experienceBuffer = [];
         this.saveMemorySync();
       }
     } else {

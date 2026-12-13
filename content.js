@@ -243,6 +243,8 @@
     }
   }
 
+  let lastPetFeedbackTime = 0;
+
   function onPointerMove(e) {
     if (!isActive) return;
     const d = Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y);
@@ -254,6 +256,14 @@
     mouse.last = performance.now();
     if (sensors) sensors.markActivity(mouse.last);
     wipeInkAt(e.clientX, e.clientY);
+
+    if (brain && worldActions && mouse.last - lastPetFeedbackTime > 1500) {
+      const near = Math.hypot(e.clientX - brain.head.x, e.clientY - brain.head.y);
+      if (near < 120 * brain.S && mouse.speed > 1 && mouse.speed < 12) {
+        lastPetFeedbackTime = mouse.last;
+        worldActions.applyUserFeedback('pet', mouse.last);
+      }
+    }
   }
 
   function onPointerDown(e) {
@@ -266,6 +276,7 @@
 
     if (brain.isHeadHit(e.clientX, e.clientY)) {
       brain.pokeHead();
+      if (worldActions) worldActions.applyUserFeedback('poke', mouse.last);
       syncToBackground();
     } else if (e.altKey) {
       brain.spawnFood(e.clientX, e.clientY);

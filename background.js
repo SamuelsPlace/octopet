@@ -94,6 +94,7 @@ function getPetSnapshot() {
 
 const CONTENT_SCRIPTS = [
   'sensors.js',
+  'world_rules.js',
   'onnx_brain.js',
   'world_actions.js',
   'brain.js',
