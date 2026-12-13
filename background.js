@@ -208,7 +208,6 @@ chrome.tabs.onRemoved.addListener(async (closedTabId) => {
   if (pet.tabId !== closedTabId) return;
 
   pet.tabId = null;
-  pet.trust = Math.max(0, pet.trust - 0.1);
   if (pet.state === 'спит') {
     pet.state = 'гуляет';
   }

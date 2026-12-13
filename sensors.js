@@ -24,8 +24,8 @@ class PetSensors {
     this.lastActivityTime = performance.now();
 
     this.typingTimestamps = [];
-    this.caretHeatZone = null; // { x, y, time }
-    this.hotCrumbs = []; // { x, y, createdAt }
+    this.lastTypingTime = -Infinity;
+    this.activeInputEl = null;
 
     this.pageWetness = 0.2;
     this.lastWetnessCheck = 0;
@@ -148,7 +148,7 @@ class PetSensors {
   }
 
   onKeyDown() {
-    // Never read e.key or input values! Only track typing cadence and caret position.
+    // Never read e.key or input values! Only track typing cadence and active input bounds.
     const now = performance.now();
     this.lastActivityTime = now;
     this.typingTimestamps.push(now);
@@ -157,47 +157,34 @@ class PetSensors {
     const active = document.activeElement;
     if (!active || this.isElementPrivateOrIgnored(active)) return;
 
-    const tag = active.tagName;
+    const tag = (active.tagName || '').toUpperCase();
     const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || active.isContentEditable;
     if (!isEditable) return;
 
-    const pos = this.getCaretCoords(active);
-    if (pos) {
-      this.caretHeatZone = { x: pos.x, y: pos.y, time: now };
-      // Spawn a hot_crumb slightly behind caret
-      this.hotCrumbs.push({
-        x: pos.x - 10 + (Math.random() * 8 - 4),
-        y: pos.y + (Math.random() * 8 - 4),
-        createdAt: now
-      });
-      if (this.hotCrumbs.length > 10) {
-        this.hotCrumbs.shift();
-      }
-    }
+    this.lastTypingTime = now;
+    this.activeInputEl = active;
   }
 
-  getCaretCoords(el) {
-    try {
-      if (el.isContentEditable) {
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount > 0) {
-          const rect = sel.getRangeAt(0).getBoundingClientRect();
-          if (rect && (rect.left > 0 || rect.top > 0)) {
-            return { x: rect.left, y: rect.top + rect.height / 2 };
-          }
-        }
-      }
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        return {
-          x: rect.left + Math.min(rect.width * 0.7, 24 + (this.typingTimestamps.length * 6) % Math.max(20, rect.width - 30)),
-          y: rect.top + rect.height / 2
-        };
-      }
-    } catch {
-      // Ignore selection errors
+  getInputAvoidZone(now = performance.now()) {
+    if (now - this.lastTypingTime >= 5000 || !this.activeInputEl || !this.activeInputEl.isConnected) {
+      return null;
     }
-    return null;
+    const rect = this.activeInputEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      cx: rect.left + rect.width / 2,
+      cy: rect.top + rect.height / 2
+    };
+  }
+
+  distToRect(px, py, rect) {
+    const dx = Math.max(rect.left - px, 0, px - rect.right);
+    const dy = Math.max(rect.top - py, 0, py - rect.bottom);
+    return Math.hypot(dx, dy);
   }
 
   parseRgb(str) {
@@ -229,11 +216,10 @@ class PetSensors {
     if (now - this.lastScrollTime > 120) {
       this.scrollSpeed *= 0.85;
     }
-    // Prune old typing timestamps & hot crumbs (3s lifetime)
+    // Prune old typing timestamps
     this.typingTimestamps = this.typingTimestamps.filter((t) => now - t < 2000);
-    this.hotCrumbs = this.hotCrumbs.filter((c) => now - c.createdAt < 3000);
-    if (this.caretHeatZone && now - this.caretHeatZone.time > 2500) {
-      this.caretHeatZone = null;
+    if (now - this.lastTypingTime >= 5000) {
+      this.activeInputEl = null;
     }
 
     if (now - this.lastWetnessCheck > 2000) {
@@ -257,16 +243,17 @@ class PetSensors {
   scanInCone(brain, mouse, now) {
     const t0 = performance.now();
     this.updateEnvironment(now);
+    const inputAvoidZone = this.getInputAvoidZone(now);
     if (this.isDomainBlocked()) {
       this.lastScanMs = performance.now() - t0;
-      return { targets: [], hotCrumbs: [], caretHeatZone: null };
+      return { targets: [], inputAvoidZone };
     }
 
     const W = window.innerWidth;
     const H = window.innerHeight;
     const eyeX = brain.head.x;
     const eyeY = brain.head.y - 2 * brain.S;
-    const look = brain.getLookPoint(mouse, now, this.caretHeatZone);
+    const look = brain.getLookPoint(mouse, now, inputAvoidZone);
     const coneAngle = Math.atan2(look.y - eyeY, look.x - eyeX);
     const radius = 0.5 * Math.sqrt((W * H) / Math.PI);
     const halfFov = Math.PI / 4;
@@ -293,6 +280,8 @@ class PetSensors {
 
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
+      if (inputAvoidZone && this.distToRect(cx, cy, inputAvoidZone) < 200) continue;
+
       const dist = Math.hypot(cx - eyeX, cy - eyeY);
       if (dist > radius || dist < 8) continue;
 
@@ -323,7 +312,7 @@ class PetSensors {
       const isClickable = (tag === 'A' || tag === 'BUTTON' || el.getAttribute('role') === 'button' || style.cursor === 'pointer') ? 1 : 0;
       const isStructural = (tag === 'HEADER' || tag === 'NAV' || tag === 'ASIDE' || tag === 'FOOTER' || tag === 'TABLE') ? 1 : 0;
 
-      const caretHeat = this.caretHeatZone && Math.hypot(cx - this.caretHeatZone.x, cy - this.caretHeatZone.y) <= 35 ? 1 : 0;
+      const caretHeat = 0;
       const textLen = (el.innerText || '').trim().length;
       const textDensity = Math.min(1, textLen / Math.max(1, (rect.width * rect.height) / 120));
 
@@ -369,47 +358,10 @@ class PetSensors {
       });
     }
 
-    const crumbs = this.hotCrumbs.map((c) => ({
-      x: c.x,
-      y: c.y,
-      freshness: Math.max(0, 1 - (now - c.createdAt) / 3000)
-    }));
-
-    // Add active hotCrumbs inside the vision cone directly into targets for ONNX
-    for (const c of crumbs) {
-      const dist = Math.hypot(c.x - eyeX, c.y - eyeY);
-      if (dist > radius || dist < 6) continue;
-      let diff = Math.atan2(c.y - eyeY, c.x - eyeX) - coneAngle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      if (Math.abs(diff) > halfFov) continue;
-
-      const caretDist = this.caretHeatZone ? Math.hypot(c.x - this.caretHeatZone.x, c.y - this.caretHeatZone.y) : 999;
-      const crumbCaretHeat = caretDist <= 35 ? Math.max(0, 1 - caretDist / 35) : 0;
-      const wNorm = Math.min(1, 12 / W);
-      const hNorm = Math.min(1, 12 / H);
-
-      targets.push({
-        el: null,
-        rect: { left: c.x - 6, top: c.y - 6, width: 12, height: 12 },
-        center: { x: c.x, y: c.y },
-        archetype: 'hot_crumb',
-        temp: crumbCaretHeat > 0.65 ? 'hot' : 'cool',
-        features: [
-          wNorm, hNorm, Math.min(1, wNorm * hNorm * 4), 0.5, 0.25,
-          0.08, 0.5, 0.65, 0.7, 1.0, 0, 0,
-          0, 0, 0, c.freshness, crumbCaretHeat,
-          this.scrollSpeed, envTypingRate, envCursorThreat, this.pageWetness,
-          brain.hunger, brain.moisture, brain.boredom, brain.trust
-        ]
-      });
-    }
-
     this.lastScanMs = performance.now() - t0;
     return {
       targets,
-      hotCrumbs: crumbs,
-      caretHeatZone: this.caretHeatZone,
+      inputAvoidZone,
       scanMs: this.lastScanMs
     };
   }

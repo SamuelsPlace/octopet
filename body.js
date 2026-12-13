@@ -129,7 +129,7 @@ class OctopusBody {
 
     const eyeX = b.head.x;
     const eyeY = b.head.y - 2 * S;
-    const look = b.getLookPoint(mouse, performance.now(), debugVision.caretHeatZone);
+    const look = b.getLookPoint(mouse, performance.now(), debugVision.inputAvoidZone);
     const angle = Math.atan2(look.y - eyeY, look.x - eyeX);
 
     // Vision cone radius (halved)
@@ -186,28 +186,6 @@ class OctopusBody {
         x.fillRect(lx, ly - 12, tw, 14);
         x.fillStyle = isHot ? '#fdba74' : '#fde047';
         x.fillText(label, lx + 4, ly - 1);
-      }
-    }
-
-    // Caret heat zone (35px radius)
-    if (debugVision.caretHeatZone) {
-      const ch = debugVision.caretHeatZone;
-      x.strokeStyle = 'rgba(239, 68, 68, 0.75)';
-      x.fillStyle = 'rgba(239, 68, 68, 0.14)';
-      x.lineWidth = 1.5;
-      x.beginPath();
-      x.arc(ch.x, ch.y, 35, 0, Math.PI * 2);
-      x.fill();
-      x.stroke();
-    }
-
-    // Hot crumbs ('горячие пирожки')
-    if (Array.isArray(debugVision.hotCrumbs)) {
-      for (const c of debugVision.hotCrumbs) {
-        x.fillStyle = `rgba(251, 146, 60, ${0.3 + c.freshness * 0.65})`;
-        x.beginPath();
-        x.arc(c.x, c.y, 4 + c.freshness * 3, 0, Math.PI * 2);
-        x.fill();
       }
     }
 
@@ -334,20 +312,30 @@ class OctopusBody {
     x.fill();
     x.stroke();
 
-    // Mantle spots & blush
+    // Mantle spots & blush (brighter rosy blush when petted)
+    const blushAlpha = 0.3 + (b.petGlow || 0) * 0.4;
     this.circle(22, -48, 9, this.skin(62));
     this.circle(37, -30, 5, this.skin(62));
     this.circle(6, -57, 4, this.skin(62));
-    this.circle(-37, 17, 8, 'rgba(230,50,90,.3)');
-    this.circle(37, 17, 8, 'rgba(230,50,90,.3)');
+    this.circle(-37, 17, 8 + (b.petGlow || 0) * 2, `rgba(230,50,90,${blushAlpha})`);
+    this.circle(37, 17, 8 + (b.petGlow || 0) * 2, `rgba(230,50,90,${blushAlpha})`);
     x.restore();
 
-    // Eyes
+    // Eyes (happy squint on petting, blink on sleep)
     const blink = b.state === 'спит' || t % 4 < 0.13;
-    const look = b.getLookPoint(mouse, performance.now(), debugVision?.caretHeatZone);
+    const happySquint = b.petGlow > 0.35;
+    const look = b.getLookPoint(mouse, performance.now(), debugVision?.inputAvoidZone);
     [-19, 19].forEach((o) => {
       const ex = b.head.x + o * S;
       const ey = b.head.y - 2 * S;
+      if (happySquint) {
+        x.strokeStyle = this.LINE;
+        x.lineWidth = 3 * S;
+        x.beginPath();
+        x.arc(ex, ey + 2 * S, 10 * S, Math.PI + 0.4, Math.PI * 2 - 0.4);
+        x.stroke();
+        return;
+      }
       if (blink) {
         x.strokeStyle = this.skin(22);
         x.lineWidth = 3 * S;

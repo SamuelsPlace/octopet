@@ -97,7 +97,7 @@
 
   function featureDistance(fA, fB) {
     let sum = 0;
-    const len = Math.min(16, fA.length, fB.length);
+    const len = Math.min(17, fA.length, fB.length);
     for (let i = 0; i < len; i++) {
       const diff = (fA[i] || 0) - (fB[i] || 0);
       sum += diff * diff;
@@ -109,7 +109,7 @@
    * Adjust predicted 5-outcome vector using k-NN average error from memory,
    * and compute novelty bonus k / (1 + similarCount).
    */
-  function adjustOutcomeWithMemory(features16, action, predicted5, memoryBuffer, kNovelty = 0.35) {
+  function adjustOutcomeWithMemory(features17, action, predicted5, memoryBuffer, kNovelty = 0.35) {
     const adjusted = [
       predicted5[0] || 0,
       predicted5[1] || 0,
@@ -128,8 +128,9 @@
 
     for (let i = 0; i < memoryBuffer.length; i++) {
       const rec = memoryBuffer[i];
-      if (!rec || !rec.features16) continue;
-      const dist = featureDistance(features16, rec.features16);
+      const recFeat = rec && (rec.features17 || rec.features16);
+      if (!recFeat) continue;
+      const dist = featureDistance(features17, recFeat);
       if (dist < 0.18) {
         similarCount += 1;
       }
@@ -168,6 +169,7 @@
     const hunger = brainState.hunger ?? 0.4;
     const moisture = brainState.moisture ?? 0.7;
     const boredom = brainState.boredom ?? 0.3;
+    const wary = brainState.wary ?? 0;
 
     let curiosityTerm = outCuriosity * 0.25 + noveltyBonus;
     if (isRepeatedAction) curiosityTerm *= 0.5;
@@ -176,7 +178,7 @@
       outNourish * (0.4 + hunger + (1 - moisture)) +
       outPlay * (0.3 + boredom) +
       outBuild * 0.4 -
-      1.5 * outPain +
+      (1.5 + wary * 1.2) * outPain +
       curiosityTerm
     );
   }

@@ -20,7 +20,8 @@
   let lastInferTime = 0;
   let inferInFlight = false;
   let pendingDecision = null;
-  let sensorSnapshot = { targets: [], hotCrumbs: [], caretHeatZone: null };
+  let draggingPet = null;
+  let sensorSnapshot = { targets: [], inputAvoidZone: null };
 
   const mouse = {
     x: -999,
@@ -155,12 +156,22 @@
     prevTime = now;
 
     const lastActivity = sensors ? sensors.lastActivityTime : mouse.last;
-    const stateChanged = brain.think(dt, mouse, now, lastActivity);
+    const inputAvoidZone = sensors ? sensors.getInputAvoidZone(now) : null;
+    const stateChanged = brain.think(dt, mouse, now, lastActivity, inputAvoidZone);
     body.physics(now / 1000, mouse);
 
     if (sensors && now - lastScanTime > 150) {
       lastScanTime = now;
       sensorSnapshot = sensors.scanInCone(brain, mouse, now);
+    }
+
+    // Cancel pending decision if user is typing near it
+    if (pendingDecision && inputAvoidZone && pendingDecision.target && pendingDecision.target.center) {
+      const c = pendingDecision.target.center;
+      if (sensors && sensors.distToRect(c.x, c.y, inputAvoidZone) < 200) {
+        pendingDecision = null;
+        brain.activeTarget = null;
+      }
     }
 
     // Two-phase action execution: wait until octopus reaches target (< 90 * S)
@@ -183,6 +194,8 @@
     if (
       onnxBrain &&
       brain.state !== 'спит' &&
+      brain.fear < 0.2 &&
+      !draggingPet &&
       !inferInFlight &&
       !pendingDecision &&
       (!worldActions || worldActions.isMemoryReady) &&
@@ -225,8 +238,7 @@
     body.draw(now / 1000, mouse, {
       enabled: showVision,
       targets: sensorSnapshot.targets,
-      hotCrumbs: sensorSnapshot.hotCrumbs,
-      caretHeatZone: sensorSnapshot.caretHeatZone,
+      inputAvoidZone: inputAvoidZone || sensorSnapshot.inputAvoidZone,
       scanMs: sensorSnapshot.scanMs || 0,
       decisionInfo: onnxBrain ? onnxBrain.lastDecisionInfo : null,
       trophies: worldActions ? worldActions.trophies : []
@@ -253,8 +265,10 @@
 
   function onPointerMove(e) {
     if (!isActive) return;
-    const d = Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y);
-    if (mouse.x > -900) {
+    const prevX = mouse.x;
+    const dx = prevX > -900 ? e.clientX - prevX : 0;
+    const d = prevX > -900 ? Math.hypot(dx, e.clientY - mouse.y) : 0;
+    if (prevX > -900) {
       mouse.speed = mouse.speed * 0.7 + d * 0.3;
     }
     mouse.x = e.clientX;
@@ -263,11 +277,37 @@
     if (sensors) sensors.markActivity(mouse.last);
     wipeInkAt(e.clientX, e.clientY);
 
+    // Alt + Drag to move octopus
+    if (draggingPet && brain && body) {
+      if (Math.hypot(e.clientX - draggingPet.startX, e.clientY - draggingPet.startY) > 6) {
+        draggingPet.moved = true;
+      }
+      if (draggingPet.moved) {
+        brain.head.x = e.clientX;
+        brain.head.y = e.clientY;
+        brain.head.vx = 0;
+        brain.head.vy = 0;
+        brain.spot = { x: e.clientX, y: e.clientY };
+        brain.activeTarget = null;
+        pendingDecision = null;
+        body.resetArmsToHead();
+      }
+      return;
+    }
+
+    // Explicit shoo gesture: 2+ fast back-and-forth waves near head within 1s
+    if (brain && brain.recordShooSample(dx, mouse.speed, e.clientX, e.clientY, mouse.last)) {
+      if (worldActions) worldActions.penalizeIntentOrRecent(pendingDecision, 'shoo', mouse.last);
+      pendingDecision = null;
+      syncToBackground();
+      return;
+    }
+
     if (brain && worldActions && mouse.last - lastPetFeedbackTime > 1500) {
       const near = Math.hypot(e.clientX - brain.head.x, e.clientY - brain.head.y);
-      if (near < 120 * brain.S && mouse.speed > 1 && mouse.speed < 12) {
+      if (near < 120 * brain.S && mouse.speed > 1 && mouse.speed < 12 && brain.fear < 0.2) {
         lastPetFeedbackTime = mouse.last;
-        worldActions.applyUserFeedback('pet', mouse.last);
+        worldActions.recordUserInteraction('pet', brain, mouse.last);
       }
     }
   }
@@ -280,18 +320,47 @@
     if (sensors) sensors.markActivity(mouse.last);
     wipeInkAt(e.clientX, e.clientY);
 
+    if (e.altKey) {
+      const nearOcto = Math.hypot(e.clientX - brain.head.x, e.clientY - brain.head.y) < 75 * brain.S;
+      if (nearOcto) {
+        draggingPet = { startX: e.clientX, startY: e.clientY, moved: false };
+      } else {
+        brain.spawnFood(e.clientX, e.clientY);
+        if (worldActions) worldActions.recordUserInteraction('feed', brain, mouse.last);
+        syncToBackground();
+      }
+      return;
+    }
+
     if (brain.isHeadHit(e.clientX, e.clientY)) {
       brain.pokeHead();
-      if (worldActions) worldActions.applyUserFeedback('poke', mouse.last);
+      if (worldActions) worldActions.penalizeIntentOrRecent(pendingDecision, 'poke', mouse.last);
+      pendingDecision = null;
+      syncToBackground();
+    }
+  }
+
+  function onPointerUp(e) {
+    if (!draggingPet) return;
+    const wasMoved = draggingPet.moved;
+    draggingPet = null;
+    if (!isActive || !brain) return;
+
+    const now = performance.now();
+    if (wasMoved) {
+      if (worldActions) worldActions.recordUserInteraction('alt_drag', brain, now);
       syncToBackground();
     } else if (e.altKey) {
       brain.spawnFood(e.clientX, e.clientY);
+      if (worldActions) worldActions.recordUserInteraction('feed', brain, now);
       syncToBackground();
     }
   }
 
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('pointerdown', onPointerDown, { passive: true });
+  window.addEventListener('pointerup', onPointerUp, { passive: true });
+  window.addEventListener('pointercancel', onPointerUp, { passive: true });
   window.addEventListener('resize', resizeCanvas, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && isActive && worldActions) {

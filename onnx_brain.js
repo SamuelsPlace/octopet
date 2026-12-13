@@ -28,7 +28,7 @@
         const info = perTargetOutcomes[i];
         if (!info) continue;
 
-        const features16 = (t.features || []).slice(0, 16);
+        const features17 = (t.features || []).slice(0, 17);
         let bestTargetScore = -Infinity;
         let bestTargetAction = 'observe';
         let bestPredicted = [0, 0, 0, 0, 0];
@@ -37,7 +37,7 @@
           const actionName = ACTIONS[a];
           const predicted5 = info.outcomes8[a] || [0, 0, 0, 0, 0];
           const { adjusted, noveltyBonus } = rules
-            ? rules.adjustOutcomeWithMemory(features16, actionName, predicted5, memoryBuffer)
+            ? rules.adjustOutcomeWithMemory(features17, actionName, predicted5, memoryBuffer)
             : { adjusted: predicted5, noveltyBonus: 0 };
 
           const score = rules
@@ -82,22 +82,19 @@
 
     heuristicOutcomesForTarget(t) {
       const f = t.features || [];
-      const isHot = f[13] > 0.5 || f[16] > 0.65;
       const isMedia = f[12] > 0.5;
-      const isClickable = f[10] > 0.5;
       const isInput = f[14] > 0.5;
-      const freshness = f[15] || 0;
 
-      // Baseline [nourish, play, build, pain, curiosity] for each of 8 actions
+      // Neutral baseline [nourish, play, build, pain, curiosity] so memory & learning drive behavior
       return ACTIONS.map((act) => {
-        if (act === 'touch') return [0.0, isClickable ? 0.45 : 0.25, 0.0, isHot ? 0.6 : 0.05, 0.35];
-        if (act === 'consume') return [freshness > 0.5 ? 0.8 : (isMedia ? 0.5 : 0.25), 0.0, 0.0, isHot ? 0.7 : 0.1, 0.2];
-        if (act === 'kick') return [0.0, isClickable ? 0.55 : 0.25, 0.0, isHot ? 0.4 : 0.1, 0.2];
-        if (act === 'drag') return [0.0, 0.0, isInput ? 0.0 : 0.45, isHot ? 0.6 : 0.1, 0.2];
-        if (act === 'stack') return [0.0, 0.0, isInput ? 0.0 : 0.4, isHot ? 0.4 : 0.1, 0.2];
-        if (act === 'observe') return [0.0, 0.2, 0.0, 0.02, isMedia ? 0.55 : 0.35];
-        if (act === 'hide') return [0.0, 0.0, 0.15, 0.0, 0.05];
-        if (act === 'prank') return [0.0, 0.35, 0.0, 0.05, 0.25];
+        if (act === 'touch') return [0.0, 0.3, 0.0, 0.05, 0.3];
+        if (act === 'consume') return [isMedia ? 0.35 : 0.25, 0.0, 0.0, 0.08, 0.25];
+        if (act === 'kick') return [0.0, 0.3, 0.0, 0.08, 0.25];
+        if (act === 'drag') return [0.0, 0.0, isInput ? 0.0 : 0.3, 0.08, 0.25];
+        if (act === 'stack') return [0.0, 0.0, isInput ? 0.0 : 0.28, 0.08, 0.2];
+        if (act === 'observe') return [0.0, 0.2, 0.0, 0.02, 0.3];
+        if (act === 'hide') return [0.0, 0.0, 0.1, 0.0, 0.05];
+        if (act === 'prank') return [0.0, 0.25, 0.0, 0.05, 0.2];
         return [0, 0, 0, 0, 0];
       });
     }
@@ -121,7 +118,8 @@
         hunger: brain.hunger,
         moisture: brain.moisture,
         boredom: brain.boredom,
-        trust: brain.trust
+        trust: brain.trust,
+        wary: brain.wary || 0
       };
       let fallbackReason = 'ошибка запроса';
 

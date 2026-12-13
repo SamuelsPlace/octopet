@@ -152,9 +152,9 @@ class PetWorldActions {
     return true;
   }
 
-  recordExperience(features16, action, predicted5, actual5, now) {
+  recordExperience(features17, action, predicted5, actual5, now) {
     const rec = {
-      features16: Array.isArray(features16) ? features16.slice(0, 16) : new Array(16).fill(0),
+      features17: Array.isArray(features17) ? features17.slice(0, 17) : new Array(17).fill(0),
       action,
       predicted: Array.isArray(predicted5) ? predicted5.slice(0, 5) : [0, 0, 0, 0, 0],
       actual: Array.isArray(actual5) ? actual5.slice(0, 5) : [0, 0, 0, 0, 0],
@@ -167,6 +167,45 @@ class PetWorldActions {
     this.lastExecutedExp = { record: rec, time: now };
     this.dirty = true;
     return rec;
+  }
+
+  penalizeIntentOrRecent(pendingDecision, type, now) {
+    // 0.6: If pet was heading toward a pending intention, punish THAT intention immediately
+    if (pendingDecision && pendingDecision.target) {
+      const f17 = (pendingDecision.target.features || []).slice(0, 17);
+      const predicted = pendingDecision.predicted || [0, 0.3, 0, 0.05, 0.2];
+      const actual = [0, 0, 0, type === 'poke' ? 0.9 : 0.75, 0.05];
+      this.recordExperience(f17, pendingDecision.action, predicted, actual, now);
+      return;
+    }
+
+    // 0.2: Otherwise penalize recent executed action (within 5s)
+    if (this.lastExecutedExp && now - this.lastExecutedExp.time < 5000) {
+      const rec = this.lastExecutedExp.record;
+      if (rec && Array.isArray(rec.actual)) {
+        rec.actual[3] = Math.min(1, (rec.actual[3] || 0) + (type === 'poke' ? 0.6 : 0.45));
+        rec.actual[1] = Math.max(0, (rec.actual[1] || 0) - 0.3);
+        this.dirty = true;
+        return;
+      }
+    }
+  }
+
+  recordUserInteraction(kind, brain, now) {
+    // Record user-initiated interactions (pet, feed, alt_drag) in memory
+    const f17 = [
+      0.05, 0.05, 0.02, 0.5, 0.7,
+      ((brain.hue % 360) + 360) % 360 / 360, 0.6, 0.6, 0.5, 0.0,
+      0, 0, 0, 0, 0, 1.0, 0
+    ];
+    if (kind === 'pet') {
+      this.applyUserFeedback('pet', now);
+      this.recordExperience(f17, 'touch', [0, 0.3, 0, 0.05, 0.2], [0, 0.8, 0, 0.0, 0.4], now);
+    } else if (kind === 'feed') {
+      this.recordExperience(f17, 'consume', [0.4, 0, 0, 0.05, 0.2], [0.9, 0.2, 0, 0.0, 0.3], now);
+    } else if (kind === 'alt_drag') {
+      this.recordExperience(f17, 'observe', [0, 0.2, 0, 0.05, 0.2], [0, 0.4, 0.3, 0.05, 0.4], now);
+    }
   }
 
   applyUserFeedback(type, now) {
@@ -343,7 +382,7 @@ class PetWorldActions {
 
     // Check heat / burn hazard (caret_heat > 0.65 or inside playing video)
     const f = target.features || [];
-    const features16 = f.slice(0, 16);
+    const features17 = f.slice(0, 17);
     const isHot = f[13] > 0.5 || f[16] > 0.65;
     const rules = typeof PetWorldRules !== 'undefined' ? PetWorldRules : null;
     const actual = rules
@@ -352,12 +391,15 @@ class PetWorldActions {
     const predicted = decision.predicted || actual;
 
     if (isHot && (action === 'touch' || action === 'consume' || action === 'drag')) {
-      brain.fear = Math.min(1, brain.fear + 0.45);
+      brain.fear = 1;
+      brain.wary = 1;
+      brain.fleeSpot = null;
+      brain.activeTarget = null;
       brain.head.vx += (brain.head.x < target.center.x ? -1 : 1) * 140;
       brain.head.vy -= 80;
       this.hotCrumbsCaught = 0;
-      actual[3] = Math.max(actual[3], 0.85);
-      this.recordExperience(features16, action, predicted, actual, now);
+      actual[3] = Math.max(actual[3], 0.9);
+      this.recordExperience(features17, action, predicted, actual, now);
       return;
     }
 
@@ -456,7 +498,7 @@ class PetWorldActions {
         break;
 
       case 'prank':
-        if ((f[17] || 0) > 0.45 && brain.ink.length < 18) {
+        if ((!sensorSnapshot || !sensorSnapshot.inputAvoidZone) && (f[17] || 0) > 0.45 && brain.ink.length < 18) {
           for (let i = 0; i < 6; i++) {
             brain.ink.push({
               x: brain.head.x + (Math.random() * 50 - 25) * brain.S,
@@ -472,7 +514,7 @@ class PetWorldActions {
     }
 
     if (executed) {
-      this.recordExperience(features16, action, predicted, actual, now);
+      this.recordExperience(features17, action, predicted, actual, now);
     }
 
     this.checkCombos(now);
