@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Octopus Pet</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <span class="title">Осьминог</span>
+      <span id="state-badge" class="badge">...</span>
+    </div>
+
+    <div class="info">
+      <div class="row">
+        <span class="label">Вкладка:</span>
+        <span id="tab-info" class="value">—</span>
+      </div>
+      <div class="row">
+        <span class="label">Доверие:</span>
+        <span id="trust-info" class="value">—</span>
+      </div>
+      <div class="row">
+        <span class="label">Концепты:</span>
+        <span id="concepts-info" class="value">0</span>
+      </div>
+      <div class="row">
+        <span class="label">Комбинации:</span>
+        <span id="combos-info" class="value">0</span>
+      </div>
+    </div>
+
+    <button id="call-btn" class="btn">Позвать сюда</button>
+    <button id="reset-btn" class="btn btn-secondary">Сбросить память пета</button>
+
+    <label class="toggle-row">
+      <span>Показывать на этом сайте</span>
+      <input type="checkbox" id="site-toggle" checked>
+    </label>
+
+    <label class="toggle-row">
+      <span>Показывать вектор зрения</span>
+      <input type="checkbox" id="vision-toggle">
+    </label>
+
+    <div class="hint">Alt + Клик — бросить еду · Клик по голове — испугать</div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

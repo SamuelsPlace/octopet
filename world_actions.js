@@ -1,0 +1,393 @@
+// world_actions.js — 8 physical actions, combo detector, and sleep-consolidation memory
+
+class PetWorldActions {
+  constructor() {
+    this.trophies = []; // { x, y, w, h, color, archetype, stacked, placedAt }
+    this.combosCollected = {};
+    this.comboCooldowns = {};
+    this.learnedConcepts = {};
+    this.actionBias = {}; // { [action]: number }
+    this.experienceBuffer = []; // up to 500 entries
+
+    this.hotCrumbsCaught = 0;
+    this.edgeSurfStart = 0;
+    this.lastDragTime = 0;
+    this.sleepStartTime = 0;
+    this.consolidatedThisSleep = false;
+
+    this.loadMemory();
+
+    // Detect F5 / page unload within 5s of dragging an element (layout-break penalty)
+    window.addEventListener('beforeunload', () => {
+      if (this.lastDragTime && performance.now() - this.lastDragTime < 5000) {
+        this.recordExperience('drag', -0.8, 'f5_reload');
+        this.saveMemorySync();
+      }
+    });
+  }
+
+  loadMemory() {
+    if (!chrome.storage || !chrome.storage.local) return;
+    chrome.storage.local.get(
+      ['petExperienceBuffer', 'petActionBias', 'petCombos', 'petConcepts'],
+      (res) => {
+        if (Array.isArray(res.petExperienceBuffer)) this.experienceBuffer = res.petExperienceBuffer;
+        if (res.petActionBias) this.actionBias = res.petActionBias;
+        if (res.petCombos) this.combosCollected = res.petCombos;
+        if (res.petConcepts) this.learnedConcepts = res.petConcepts;
+      }
+    );
+  }
+
+  saveMemorySync() {
+    if (!chrome.storage || !chrome.storage.local) return;
+    chrome.storage.local.set({
+      petExperienceBuffer: this.experienceBuffer.slice(-500),
+      petActionBias: this.actionBias,
+      petCombos: this.combosCollected,
+      petConcepts: this.learnedConcepts
+    });
+  }
+
+  resetMemory() {
+    this.experienceBuffer = [];
+    this.actionBias = {};
+    this.combosCollected = {};
+    this.learnedConcepts = {};
+    this.trophies = [];
+    this.saveMemorySync();
+  }
+
+  recordExperience(action, reward, reason) {
+    this.experienceBuffer.push({
+      action,
+      reward,
+      reason,
+      ts: Date.now()
+    });
+    if (this.experienceBuffer.length > 500) {
+      this.experienceBuffer.shift();
+    }
+  }
+
+  getActionBias(action) {
+    return this.actionBias[action] || 0;
+  }
+
+  applyTempStyle(el, styles, durationMs) {
+    if (!el || !el.style || el.dataset.octopusAnimating === '1') return;
+    el.dataset.octopusAnimating = '1';
+    const prev = {
+      transition: el.style.transition,
+      transform: el.style.transform,
+      filter: el.style.filter
+    };
+    el.style.transition = styles.transition || 'transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.4s ease';
+    if (styles.transform !== undefined) el.style.transform = styles.transform;
+    if (styles.filter !== undefined) el.style.filter = styles.filter;
+
+    setTimeout(() => {
+      if (el && el.style) {
+        el.style.transform = prev.transform;
+        el.style.filter = prev.filter;
+        setTimeout(() => {
+          if (el && el.style) {
+            el.style.transition = prev.transition;
+            delete el.dataset.octopusAnimating;
+          }
+        }, 300);
+      }
+    }, durationMs);
+  }
+
+  applyStolenMask(el) {
+    if (!el || !el.style || el.dataset.octopusStolen === '1') return false;
+    el.dataset.octopusStolen = '1';
+    el.style.transition = 'opacity 0.3s ease, filter 0.3s ease';
+    el.style.opacity = '0.28';
+    el.style.filter = 'grayscale(0.75)';
+    el.style.outline = '1.5px dashed rgba(148, 163, 184, 0.75)';
+    el.style.outlineOffset = '2px';
+    return true;
+  }
+
+  createTrophyVisual(target, brain, concept, stacked, now) {
+    const el = target.el;
+    const f = target.features || [];
+    const home = brain.getHomeZone();
+    const idx = this.trophies.length % 8;
+    const angle = Math.PI * (0.15 + (idx / 7) * 0.7);
+    const arcR = (42 + (idx % 2) * 14) * brain.S;
+    const baseX = Math.min(brain.W - 24, Math.max(24, home.x + Math.cos(angle) * arcR - 10 * brain.S));
+    const baseY = Math.min(brain.H - 16, Math.max(24, home.y + 22 * brain.S + Math.sin(angle) * (arcR * 0.45)));
+    const rot = ((Math.random() * 30 - 15) * Math.PI) / 180;
+
+    let x = baseX;
+    let y = baseY;
+    if (stacked && this.trophies.length > 0) {
+      const prev = this.trophies[this.trophies.length - 1];
+      x = prev.x + (Math.random() * 6 - 3);
+      y = Math.max(20, prev.y - 10);
+    }
+
+    // 1. Check for SVG or nested SVG
+    const svgEl = el ? (el.tagName === 'SVG' ? el : el.querySelector('svg')) : null;
+    if (svgEl) {
+      try {
+        const clone = svgEl.cloneNode(true);
+        if (!clone.getAttribute('xmlns')) {
+          clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        }
+        const computedColor = window.getComputedStyle(svgEl).color || '#334155';
+        let markup = new XMLSerializer().serializeToString(clone);
+        markup = markup.replace(/currentColor/g, computedColor);
+        const img = new Image();
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
+        return {
+          kind: 'image',
+          img,
+          x,
+          y,
+          w: 24,
+          h: 24,
+          rot,
+          archetype: concept || target.archetype || 'toy',
+          stacked,
+          placedAt: now
+        };
+      } catch {
+        // Fallback to chip
+      }
+    }
+
+    // 2. Check for IMG
+    if (el && el.tagName === 'IMG' && (el.currentSrc || el.src)) {
+      const img = new Image();
+      img.src = el.currentSrc || el.src;
+      const ratio = target.rect.width / Math.max(1, target.rect.height);
+      const w = ratio >= 1 ? 28 : Math.max(16, Math.round(28 * ratio));
+      const h = ratio >= 1 ? Math.max(16, Math.round(28 / ratio)) : 28;
+      return {
+        kind: 'image',
+        img,
+        x,
+        y,
+        w,
+        h,
+        rot,
+        archetype: concept || target.archetype || 'fruit',
+        stacked,
+        placedAt: now
+      };
+    }
+
+    // 3. Button / link / text block chip
+    const style = el ? window.getComputedStyle(el) : null;
+    const rawBg = style ? style.backgroundColor : '';
+    const isTransparentBg = !rawBg || rawBg === 'transparent' || /rgba\([^)]+,\s*0\)/.test(rawBg);
+    const bgColor = isTransparentBg
+      ? `hsl(${Math.round((f[5] || 0.1) * 360)}, 65%, 92%)`
+      : rawBg;
+    const textColor = (style && style.color) || '#0f172a';
+    const radius = style ? Math.min(10, parseFloat(style.borderRadius) || 4) : 4;
+    const words = el ? (el.innerText || el.value || el.alt || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).join(' ') : '';
+    const label = words.slice(0, 14);
+
+    return {
+      kind: 'chip',
+      bgColor,
+      textColor,
+      radius,
+      label,
+      x,
+      y,
+      w: Math.min(64, Math.max(24, label.length * 6 + 12)),
+      h: 18,
+      rot,
+      archetype: concept || target.archetype || 'nut',
+      stacked,
+      placedAt: now
+    };
+  }
+
+  executeDecision(decision, brain, sensorSnapshot, now) {
+    if (!decision || !decision.target) return;
+    const { target, action, concept } = decision;
+    const el = target.el || null;
+
+    if (concept && concept !== 'mystery') {
+      this.learnedConcepts[concept] = (this.learnedConcepts[concept] || 0) + 1;
+    }
+
+    // Check heat / burn hazard (caret_heat > 0.65 or inside playing video)
+    const f = target.features || [];
+    const isHot = f[13] > 0.5 || f[16] > 0.65;
+    if (isHot && (action === 'touch' || action === 'consume' || action === 'drag')) {
+      brain.fear = Math.min(1, brain.fear + 0.45);
+      brain.head.vx += (brain.head.x < target.center.x ? -1 : 1) * 140;
+      brain.head.vy -= 80;
+      this.hotCrumbsCaught = 0;
+      this.recordExperience(action, -0.7, 'burn');
+      return;
+    }
+
+    const home = brain.getHomeZone();
+    if (action === 'drag' || action === 'stack' || action === 'hide') {
+      brain.setActiveTarget(home.x, home.y, 2500);
+    } else {
+      brain.setActiveTarget(target.center.x, target.center.y, 2500);
+    }
+
+    switch (action) {
+      case 'touch':
+        brain.spot = { x: target.center.x, y: target.center.y };
+        brain.boredom = Math.max(0, brain.boredom - 0.05);
+        this.applyTempStyle(el, {
+          transition: 'transform 0.12s ease-out',
+          transform: 'rotate(4deg) scale(1.03)'
+        }, 250);
+        this.recordExperience('touch', 0.2, 'explore');
+        break;
+
+      case 'consume':
+        brain.spot = { x: target.center.x, y: target.center.y };
+        brain.hunger = Math.max(0, brain.hunger - 0.12);
+        brain.moisture = Math.min(1, brain.moisture + 0.15);
+        brain.chew = 1.2;
+        // Smooth hue shift from target color
+        if (typeof f[5] === 'number') {
+          brain.goalHue = Math.round(f[5] * 360);
+        }
+        this.applyTempStyle(el, {
+          transition: 'filter 0.4s ease',
+          filter: 'saturate(0.25)'
+        }, 3000);
+        if (concept === 'hot_crumb') {
+          this.hotCrumbsCaught += 1;
+        }
+        if (concept === 'screen' || f[12] > 0.5) {
+          this.tryTriggerCombo('oasis', 15000, now);
+        }
+        this.recordExperience('consume', 0.4, 'nourish');
+        break;
+
+      case 'kick': {
+        brain.spot = { x: target.center.x, y: target.center.y };
+        brain.boredom = Math.max(0, brain.boredom - 0.1);
+        const dirX = target.center.x >= brain.head.x ? 18 : -18;
+        const dirY = target.center.y >= brain.head.y ? 10 : -10;
+        this.applyTempStyle(el, {
+          transition: 'transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1)',
+          transform: `translate(${dirX}px, ${dirY}px) rotate(${dirX > 0 ? 7 : -7}deg)`
+        }, 800);
+        this.recordExperience('kick', 0.25, 'play');
+        break;
+      }
+
+      case 'drag':
+        this.lastDragTime = now;
+        brain.spot = { x: home.x, y: home.y };
+        if (!el || this.applyStolenMask(el)) {
+          this.trophies.push(this.createTrophyVisual(target, brain, concept, false, now));
+          if (this.trophies.length > 8) this.trophies.shift();
+        }
+        this.recordExperience('drag', 0.35, 'build');
+        break;
+
+      case 'stack':
+        brain.spot = { x: home.x, y: home.y };
+        if (!el || this.applyStolenMask(el)) {
+          this.trophies.push(this.createTrophyVisual(target, brain, concept, true, now));
+          if (this.trophies.length > 8) this.trophies.shift();
+        }
+        this.recordExperience('stack', 0.35, 'build');
+        break;
+
+      case 'observe':
+        brain.spot = { x: target.rect.left + target.rect.width / 2, y: Math.max(40 * brain.S, target.rect.top - 18 * brain.S) };
+        brain.setActiveTarget(brain.spot.x, brain.spot.y, 2500);
+        if (f[13] > 0.5) {
+          if (!this.edgeSurfStart) this.edgeSurfStart = now;
+          if (now - this.edgeSurfStart > 8000) {
+            this.tryTriggerCombo('edge_surfing', 20000, now);
+          }
+        } else {
+          this.edgeSurfStart = 0;
+        }
+        this.recordExperience('observe', 0.15, 'curiosity');
+        break;
+
+      case 'hide':
+        brain.spot = { x: home.x, y: home.y };
+        break;
+
+      case 'prank':
+        if ((f[17] || 0) > 0.45 && brain.ink.length < 18) {
+          for (let i = 0; i < 6; i++) {
+            brain.ink.push({
+              x: brain.head.x + (Math.random() * 50 - 25) * brain.S,
+              y: brain.head.y + (Math.random() * 50 - 25) * brain.S,
+              r: (8 + Math.random() * 14) * brain.S,
+              a: 0.75
+            });
+          }
+          this.recordExperience('prank', 0.3, 'prank');
+        }
+        break;
+    }
+
+    this.checkCombos(now);
+  }
+
+  tryTriggerCombo(name, cooldownMs, now) {
+    const last = this.comboCooldowns[name] || 0;
+    if (now - last < cooldownMs) return false;
+    this.comboCooldowns[name] = now;
+    this.combosCollected[name] = (this.combosCollected[name] || 0) + 1;
+    this.recordExperience('combo_' + name, 1.0, 'combo');
+    this.saveMemorySync();
+    return true;
+  }
+
+  checkCombos(now) {
+    if (this.trophies.length >= 2) {
+      this.tryTriggerCombo('lair_basic', 20000, now);
+    }
+    const stackedCount = this.trophies.filter((t) => t.stacked).length;
+    if (stackedCount >= 2) {
+      this.tryTriggerCombo('button_tower', 25000, now);
+    }
+    if (this.hotCrumbsCaught >= 2) {
+      this.hotCrumbsCaught = 0;
+      this.tryTriggerCombo('bakery_raid', 20000, now);
+    }
+    const distinctArchetypes = new Set(this.trophies.map((t) => t.archetype));
+    if (distinctArchetypes.size >= 4) {
+      this.tryTriggerCombo('trophy_museum', 30000, now);
+    }
+  }
+
+  updateSleepConsolidation(brain, now) {
+    if (brain.state === 'спит') {
+      if (!this.sleepStartTime) {
+        this.sleepStartTime = now;
+        this.consolidatedThisSleep = false;
+      }
+      // After 3 minutes (180,000 ms) of sleep, consolidate experience buffer
+      if (!this.consolidatedThisSleep && now - this.sleepStartTime > 180000) {
+        this.consolidatedThisSleep = true;
+        for (const exp of this.experienceBuffer) {
+          const prev = this.actionBias[exp.action] || 0;
+          this.actionBias[exp.action] = Math.max(-0.5, Math.min(0.5, prev + exp.reward * 0.05));
+        }
+        this.experienceBuffer = [];
+        this.saveMemorySync();
+      }
+    } else {
+      this.sleepStartTime = 0;
+      this.consolidatedThisSleep = false;
+    }
+  }
+}
+
+window.PetWorldActions = PetWorldActions;
