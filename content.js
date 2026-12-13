@@ -124,6 +124,10 @@
 
   function stopPet() {
     isActive = false;
+    pendingDecision = null;
+    if (worldActions) {
+      worldActions.restoreAllStyles();
+    }
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -208,6 +212,7 @@
     }
 
     if (worldActions) {
+      worldActions.updateRegrowth(now);
       worldActions.updateSleepConsolidation(brain, now);
     }
 

@@ -114,6 +114,8 @@ class PetSensors {
     if (tag === 'INPUT' && (el.type || '').toLowerCase() === 'password') {
       return true;
     }
+    // Skip already stolen elements so they don't re-enter targets
+    if (el.dataset && el.dataset.octopusStolen === '1') return true;
     if (el.id === 'octopus-pet-overlay-host') return true;
 
     const style = window.getComputedStyle(el);

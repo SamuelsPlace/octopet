@@ -2,7 +2,8 @@
 
 class PetWorldActions {
   constructor() {
-    this.trophies = []; // { x, y, w, h, color, archetype, stacked, placedAt }
+    this.trophies = []; // { el, kind, ..., regrowAt }
+    this.modifiedStyles = new Map(); // Map<Element, { transition, transform, filter, opacity, outline, outlineOffset }>
     this.combosCollected = {};
     this.comboCooldowns = {};
     this.learnedConcepts = {};
@@ -50,12 +51,75 @@ class PetWorldActions {
   }
 
   resetMemory() {
+    this.restoreAllStyles();
     this.experienceBuffer = [];
     this.actionBias = {};
     this.combosCollected = {};
     this.learnedConcepts = {};
     this.trophies = [];
     this.saveMemorySync();
+  }
+
+  saveOriginalStyle(el) {
+    if (!el || !el.style || this.modifiedStyles.has(el)) return;
+    this.modifiedStyles.set(el, {
+      transition: el.style.transition,
+      transform: el.style.transform,
+      filter: el.style.filter,
+      opacity: el.style.opacity,
+      outline: el.style.outline,
+      outlineOffset: el.style.outlineOffset
+    });
+  }
+
+  restoreElementStyle(el) {
+    if (!el || !el.style) return;
+    const prev = this.modifiedStyles.get(el);
+    if (prev) {
+      el.style.transition = prev.transition;
+      el.style.transform = prev.transform;
+      el.style.filter = prev.filter;
+      el.style.opacity = prev.opacity;
+      el.style.outline = prev.outline;
+      el.style.outlineOffset = prev.outlineOffset;
+      this.modifiedStyles.delete(el);
+    }
+    if (el.dataset) {
+      delete el.dataset.octopusStolen;
+      delete el.dataset.octopusAnimating;
+    }
+  }
+
+  restoreAllStyles() {
+    for (const el of Array.from(this.modifiedStyles.keys())) {
+      this.restoreElementStyle(el);
+    }
+    this.trophies = [];
+  }
+
+  updateRegrowth(now) {
+    if (this.trophies.length === 0) return;
+    const kept = [];
+    for (const tr of this.trophies) {
+      if (tr.regrowAt && now >= tr.regrowAt) {
+        if (tr.el) this.restoreElementStyle(tr.el);
+      } else {
+        kept.push(tr);
+      }
+    }
+    if (kept.length !== this.trophies.length) {
+      this.trophies = kept;
+    }
+  }
+
+  isStealableElement(el) {
+    if (!el || !el.style) return false;
+    if (el.dataset && el.dataset.octopusStolen === '1') return false;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) {
+      return false;
+    }
+    return true;
   }
 
   recordExperience(action, reward, reason) {
@@ -75,25 +139,21 @@ class PetWorldActions {
   }
 
   applyTempStyle(el, styles, durationMs) {
-    if (!el || !el.style || el.dataset.octopusAnimating === '1') return;
+    if (!el || !el.style || el.dataset.octopusAnimating === '1' || el.dataset.octopusStolen === '1') return;
+    this.saveOriginalStyle(el);
     el.dataset.octopusAnimating = '1';
-    const prev = {
-      transition: el.style.transition,
-      transform: el.style.transform,
-      filter: el.style.filter
-    };
+    const prev = this.modifiedStyles.get(el);
     el.style.transition = styles.transition || 'transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.4s ease';
     if (styles.transform !== undefined) el.style.transform = styles.transform;
     if (styles.filter !== undefined) el.style.filter = styles.filter;
 
     setTimeout(() => {
-      if (el && el.style) {
-        el.style.transform = prev.transform;
-        el.style.filter = prev.filter;
+      if (el && el.style && el.dataset.octopusStolen !== '1') {
+        el.style.transform = prev ? prev.transform : '';
+        el.style.filter = prev ? prev.filter : '';
         setTimeout(() => {
-          if (el && el.style) {
-            el.style.transition = prev.transition;
-            delete el.dataset.octopusAnimating;
+          if (el && el.style && el.dataset.octopusStolen !== '1') {
+            this.restoreElementStyle(el);
           }
         }, 300);
       }
@@ -101,7 +161,8 @@ class PetWorldActions {
   }
 
   applyStolenMask(el) {
-    if (!el || !el.style || el.dataset.octopusStolen === '1') return false;
+    if (!this.isStealableElement(el)) return false;
+    this.saveOriginalStyle(el);
     el.dataset.octopusStolen = '1';
     el.style.transition = 'opacity 0.3s ease, filter 0.3s ease';
     el.style.opacity = '0.28';
@@ -122,6 +183,8 @@ class PetWorldActions {
     const baseY = Math.min(brain.H - 16, Math.max(24, home.y + 22 * brain.S + Math.sin(angle) * (arcR * 0.45)));
     const rot = ((Math.random() * 30 - 15) * Math.PI) / 180;
 
+    const regrowMs = 120000 + Math.random() * 180000; // 2–5 minutes
+    const regrowAt = now + regrowMs;
     let x = baseX;
     let y = baseY;
     if (stacked && this.trophies.length > 0) {
@@ -146,6 +209,7 @@ class PetWorldActions {
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
         return {
           kind: 'image',
+          el,
           img,
           x,
           y,
@@ -154,7 +218,8 @@ class PetWorldActions {
           rot,
           archetype: concept || target.archetype || 'toy',
           stacked,
-          placedAt: now
+          placedAt: now,
+          regrowAt
         };
       } catch {
         // Fallback to chip
@@ -170,6 +235,7 @@ class PetWorldActions {
       const h = ratio >= 1 ? Math.max(16, Math.round(28 / ratio)) : 28;
       return {
         kind: 'image',
+        el,
         img,
         x,
         y,
@@ -178,7 +244,8 @@ class PetWorldActions {
         rot,
         archetype: concept || target.archetype || 'fruit',
         stacked,
-        placedAt: now
+        placedAt: now,
+        regrowAt
       };
     }
 
@@ -191,11 +258,13 @@ class PetWorldActions {
       : rawBg;
     const textColor = (style && style.color) || '#0f172a';
     const radius = style ? Math.min(10, parseFloat(style.borderRadius) || 4) : 4;
-    const words = el ? (el.innerText || el.value || el.alt || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).join(' ') : '';
+    // Never read el.value! Only non-input visible text or alt
+    const words = el ? (el.innerText || el.alt || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).join(' ') : '';
     const label = words.slice(0, 14);
 
     return {
       kind: 'chip',
+      el,
       bgColor,
       textColor,
       radius,
@@ -207,7 +276,8 @@ class PetWorldActions {
       rot,
       archetype: concept || target.archetype || 'nut',
       stacked,
-      placedAt: now
+      placedAt: now,
+      regrowAt
     };
   }
 
@@ -288,20 +358,26 @@ class PetWorldActions {
       case 'drag':
         this.lastDragTime = now;
         brain.spot = { x: home.x, y: home.y };
-        if (!el || this.applyStolenMask(el)) {
+        if (el && this.applyStolenMask(el)) {
           this.trophies.push(this.createTrophyVisual(target, brain, concept, false, now));
-          if (this.trophies.length > 8) this.trophies.shift();
+          if (this.trophies.length > 8) {
+            const evicted = this.trophies.shift();
+            if (evicted && evicted.el) this.restoreElementStyle(evicted.el);
+          }
+          this.recordExperience('drag', 0.35, 'build');
         }
-        this.recordExperience('drag', 0.35, 'build');
         break;
 
       case 'stack':
         brain.spot = { x: home.x, y: home.y };
-        if (!el || this.applyStolenMask(el)) {
+        if (el && this.applyStolenMask(el)) {
           this.trophies.push(this.createTrophyVisual(target, brain, concept, true, now));
-          if (this.trophies.length > 8) this.trophies.shift();
+          if (this.trophies.length > 8) {
+            const evicted = this.trophies.shift();
+            if (evicted && evicted.el) this.restoreElementStyle(evicted.el);
+          }
+          this.recordExperience('stack', 0.35, 'build');
         }
-        this.recordExperience('stack', 0.35, 'build');
         break;
 
       case 'observe':
