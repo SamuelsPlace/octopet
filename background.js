@@ -395,12 +395,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       await ensureHydrated();
       await chrome.storage.local.set({
         petExperienceBuffer: [],
-        petActionBias: {},
         petCombos: {},
         petConcepts: {}
       });
-      if (pet.tabId !== null) {
-        safeSendMessage(pet.tabId, { type: 'RESET_MEMORY' });
+      // Broadcast reset to ALL open tabs so stale memory in any tab is cleared
+      try {
+        const allTabs = await chrome.tabs.query({});
+        for (const t of allTabs) {
+          safeSendMessage(t.id, { type: 'RESET_MEMORY' });
+        }
+      } catch {
+        if (pet.tabId !== null) {
+          safeSendMessage(pet.tabId, { type: 'RESET_MEMORY' });
+        }
       }
       sendResponse({ ok: true });
     })();

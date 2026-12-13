@@ -104,6 +104,9 @@
     if (!worldActions && window.PetWorldActions) {
       worldActions = new window.PetWorldActions();
     }
+    if (worldActions) {
+      worldActions.reloadMemory();
+    }
 
     mouse.last = performance.now();
     isActive = true;
@@ -123,11 +126,12 @@
   }
 
   function stopPet() {
-    isActive = false;
-    pendingDecision = null;
     if (worldActions) {
+      worldActions.flushMemory(true, isActive);
       worldActions.restoreAllStyles();
     }
+    isActive = false;
+    pendingDecision = null;
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -181,6 +185,7 @@
       brain.state !== 'спит' &&
       !inferInFlight &&
       !pendingDecision &&
+      (!worldActions || worldActions.isMemoryReady) &&
       sensorSnapshot.targets.length > 0 &&
       now - lastInferTime > 650
     ) {
@@ -214,6 +219,7 @@
     if (worldActions) {
       worldActions.updateRegrowth(now);
       worldActions.updateSleepConsolidation(brain, now);
+      worldActions.flushMemory(false, isActive);
     }
 
     body.draw(now / 1000, mouse, {
@@ -287,6 +293,11 @@
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('pointerdown', onPointerDown, { passive: true });
   window.addEventListener('resize', resizeCanvas, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && isActive && worldActions) {
+      worldActions.flushMemory(true, true);
+    }
+  });
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === 'PET_ENTER') {
@@ -299,7 +310,8 @@
     } else if (msg.type === 'VISION_TOGGLE') {
       showVision = Boolean(msg.showVision);
     } else if (msg.type === 'RESET_MEMORY') {
-      if (worldActions) worldActions.resetMemory();
+      pendingDecision = null;
+      if (worldActions) worldActions.resetMemory(false);
     }
   });
 

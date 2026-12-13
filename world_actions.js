@@ -16,33 +16,53 @@ class PetWorldActions {
     this.sleepStartTime = 0;
     this.consolidatedThisSleep = false;
 
-    this.loadMemory();
+    this.dirty = false;
+    this.lastSaveTime = 0;
+    this.isMemoryReady = false;
+    this.loadPromise = null;
 
     // Detect F5 / page unload within 5s of dragging an element (layout-break penalty)
     window.addEventListener('beforeunload', () => {
       if (this.lastDragTime && performance.now() - this.lastDragTime < 5000) {
         if (this.lastExecutedExp && this.lastExecutedExp.record) {
           this.lastExecutedExp.record.actual[3] = Math.min(1, this.lastExecutedExp.record.actual[3] + 0.6);
+          this.dirty = true;
         }
-        this.saveMemorySync();
+        this.flushMemory(true);
       }
     });
   }
 
-  loadMemory() {
-    if (!chrome.storage || !chrome.storage.local) return;
-    chrome.storage.local.get(
-      ['petExperienceBuffer', 'petCombos', 'petConcepts'],
-      (res) => {
-        if (Array.isArray(res.petExperienceBuffer)) this.experienceBuffer = res.petExperienceBuffer;
-        if (res.petCombos) this.combosCollected = res.petCombos;
-        if (res.petConcepts) this.learnedConcepts = res.petConcepts;
-      }
-    );
+  reloadMemory() {
+    if (!chrome.storage || !chrome.storage.local) {
+      this.isMemoryReady = true;
+      return Promise.resolve();
+    }
+    this.isMemoryReady = false;
+    this.loadPromise = new Promise((resolve) => {
+      chrome.storage.local.get(
+        ['petExperienceBuffer', 'petCombos', 'petConcepts'],
+        (res) => {
+          this.experienceBuffer = Array.isArray(res.petExperienceBuffer) ? res.petExperienceBuffer : [];
+          this.combosCollected = res.petCombos || {};
+          this.learnedConcepts = res.petConcepts || {};
+          this.dirty = false;
+          this.isMemoryReady = true;
+          resolve();
+        }
+      );
+    });
+    return this.loadPromise;
   }
 
-  saveMemorySync() {
+  flushMemory(force = false, isActiveOwner = true) {
+    if (!isActiveOwner || !this.dirty) return;
+    const now = performance.now();
+    if (!force && now - this.lastSaveTime < 5000) return;
     if (!chrome.storage || !chrome.storage.local) return;
+
+    this.lastSaveTime = now;
+    this.dirty = false;
     chrome.storage.local.set({
       petExperienceBuffer: this.experienceBuffer.slice(-500),
       petCombos: this.combosCollected,
@@ -50,14 +70,21 @@ class PetWorldActions {
     });
   }
 
-  resetMemory() {
+  resetMemory(writeToStorage = true) {
     this.restoreAllStyles();
     this.experienceBuffer = [];
     this.lastExecutedExp = null;
     this.combosCollected = {};
     this.learnedConcepts = {};
     this.trophies = [];
-    this.saveMemorySync();
+    this.dirty = false;
+    if (writeToStorage && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.set({
+        petExperienceBuffer: [],
+        petCombos: {},
+        petConcepts: {}
+      });
+    }
   }
 
   saveOriginalStyle(el) {
@@ -135,6 +162,7 @@ class PetWorldActions {
       this.experienceBuffer.shift();
     }
     this.lastExecutedExp = { record: rec, time: now };
+    this.dirty = true;
     return rec;
   }
 
@@ -147,11 +175,13 @@ class PetWorldActions {
       // Negative feedback: head poke within 5s after action
       rec.actual[3] = Math.min(1, (rec.actual[3] || 0) + 0.5); // out_pain up
       rec.actual[1] = Math.max(0, (rec.actual[1] || 0) - 0.3); // out_play down
+      this.dirty = true;
     } else if (type === 'pet') {
       // Positive feedback: gentle petting within 5s after action
       rec.actual[1] = Math.min(1, (rec.actual[1] || 0) + 0.35); // out_play up
       rec.actual[4] = Math.min(1, (rec.actual[4] || 0) + 0.2);  // out_curiosity up
       rec.actual[3] = Math.max(0, (rec.actual[3] || 0) - 0.25); // out_pain down
+      this.dirty = true;
     }
   }
 
@@ -305,6 +335,7 @@ class PetWorldActions {
 
     if (concept && concept !== 'mystery') {
       this.learnedConcepts[concept] = (this.learnedConcepts[concept] || 0) + 1;
+      this.dirty = true;
     }
 
     // Check heat / burn hazard (caret_heat > 0.65 or inside playing video)
@@ -449,7 +480,7 @@ class PetWorldActions {
     if (now - last < cooldownMs) return false;
     this.comboCooldowns[name] = now;
     this.combosCollected[name] = (this.combosCollected[name] || 0) + 1;
-    this.saveMemorySync();
+    this.dirty = true;
     return true;
   }
 
@@ -479,7 +510,7 @@ class PetWorldActions {
       }
       if (!this.consolidatedThisSleep && now - this.sleepStartTime > 180000) {
         this.consolidatedThisSleep = true;
-        this.saveMemorySync();
+        this.flushMemory(true, true);
       }
     } else {
       this.sleepStartTime = 0;
