@@ -207,6 +207,40 @@ class OctopusBody {
         x.fill();
       }
     }
+
+    // Decision diagnostics HUD (source, reason, target, action, score, scanMs)
+    const info = debugVision.decisionInfo;
+    const scanText = `Скан: ${(debugVision.scanMs || 0).toFixed(1)} мс | Целей: ${(debugVision.targets || []).length}`;
+    const line1 = info
+      ? (info.source === 'ONNX'
+        ? 'Источник: ONNX'
+        : `Источник: эвристика (${info.reason || 'фолбэк'})`)
+      : 'Источник: ожидание...';
+    const line2 = info
+      ? `Цель: ${info.concept} → ${info.action} (${Number(info.score || 0).toFixed(2)})`
+      : scanText;
+    const line3 = info ? scanText : '';
+
+    x.font = '600 11px system-ui, -apple-system, sans-serif';
+    const boxW = Math.max(
+      x.measureText(line1).width,
+      x.measureText(line2).width,
+      line3 ? x.measureText(line3).width : 0
+    ) + 16;
+    const boxH = line3 ? 52 : 36;
+    x.fillStyle = 'rgba(15, 23, 42, 0.84)';
+    x.beginPath();
+    x.roundRect(10, 10, boxW, boxH, 6);
+    x.fill();
+    x.fillStyle = info && info.source === 'ONNX' ? '#38bdf8' : '#fbbf24';
+    x.fillText(line1, 18, 25);
+    x.fillStyle = '#f8fafc';
+    x.fillText(line2, 18, 40);
+    if (line3) {
+      x.fillStyle = '#94a3b8';
+      x.fillText(line3, 18, 55);
+    }
+
     x.restore();
   }
 

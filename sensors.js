@@ -26,12 +26,78 @@ class PetSensors {
 
     this.pageWetness = 0.2;
     this.lastWetnessCheck = 0;
+    this.lastScanMs = 0;
+
+    this.CANDIDATE_SELECTOR =
+      'a, button, input, textarea, select, img, video, audio, canvas, iframe, svg, ' +
+      'p, h1, h2, h3, hr, dialog, [role="dialog"], [role="alert"], progress, ' +
+      'blockquote, pre, code, table, header, nav, aside, footer, [role="button"], [contenteditable="true"]';
+    this.visibleSet = new Set();
+    this.observedElements = new WeakSet();
+    this.io = null;
+    this.mo = null;
 
     this.onScroll = this.onScroll.bind(this);
     this.onKeyDown = this.onKeyDown.bind(this);
 
     window.addEventListener('scroll', this.onScroll, { passive: true });
     window.addEventListener('keydown', this.onKeyDown, { passive: true });
+    this.initObservers();
+  }
+
+  observeElement(el) {
+    if (!el || el.nodeType !== 1 || !this.io || this.observedElements.has(el)) return;
+    if (el.id === 'octopus-pet-overlay-host') return;
+    this.observedElements.add(el);
+    this.io.observe(el);
+  }
+
+  observeSubtree(root) {
+    if (!root || root.nodeType !== 1) return;
+    if (root.matches && root.matches(this.CANDIDATE_SELECTOR)) {
+      this.observeElement(root);
+    }
+    if (root.querySelectorAll) {
+      const list = root.querySelectorAll(this.CANDIDATE_SELECTOR);
+      for (let i = 0; i < list.length; i++) {
+        this.observeElement(list[i]);
+      }
+    }
+  }
+
+  initObservers() {
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.io = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            this.visibleSet.add(entry.target);
+          } else {
+            this.visibleSet.delete(entry.target);
+          }
+        }
+      }, { threshold: 0 });
+
+      const initial = document.querySelectorAll(this.CANDIDATE_SELECTOR);
+      for (let i = 0; i < initial.length; i++) {
+        this.observeElement(initial[i]);
+      }
+    }
+
+    if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+      this.mo = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          for (const node of m.addedNodes) {
+            if (node.nodeType === 1) this.observeSubtree(node);
+          }
+          for (const node of m.removedNodes) {
+            if (node.nodeType === 1) {
+              this.visibleSet.delete(node);
+            }
+          }
+        }
+      });
+      this.mo.observe(document.documentElement, { childList: true, subtree: true });
+    }
   }
 
   isDomainBlocked() {
@@ -41,7 +107,7 @@ class PetSensors {
 
   isElementPrivateOrIgnored(el) {
     if (!el || el.nodeType !== 1) return true;
-    const tag = el.tagName;
+    const tag = (el.tagName || '').toUpperCase();
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEMPLATE' || tag === 'NOSCRIPT' || tag === 'HEAD' || tag === 'META' || tag === 'LINK') {
       return true;
     }
@@ -175,7 +241,7 @@ class PetSensors {
   }
 
   classifySimpleArchetype(el, features) {
-    const tag = el.tagName;
+    const tag = (el.tagName || '').toUpperCase();
     if (features[12] > 0.5) return features[13] > 0.5 ? 'screen_hot' : 'screen';
     if (features[14] > 0.5) return 'input';
     if (tag === 'BUTTON' || el.getAttribute('role') === 'button') return 'nut';
@@ -184,8 +250,10 @@ class PetSensors {
   }
 
   scanInCone(brain, mouse, now) {
+    const t0 = performance.now();
     this.updateEnvironment(now);
     if (this.isDomainBlocked()) {
+      this.lastScanMs = performance.now() - t0;
       return { targets: [], hotCrumbs: [], caretHeatZone: null };
     }
 
@@ -202,17 +270,14 @@ class PetSensors {
     const nearMouse = Math.hypot(mouse.x - brain.head.x, mouse.y - brain.head.y);
     const envCursorThreat = mouse.x > -900 ? Math.min(1, (mouse.speed / 60) * (1 - Math.min(1, nearMouse / (250 * brain.S + 1)))) : 0;
 
-    const candidates = document.querySelectorAll(
-      'a, button, input, textarea, select, img, video, audio, canvas, iframe, svg, ' +
-      'p, h1, h2, h3, hr, dialog, [role="dialog"], [role="alert"], progress, ' +
-      'blockquote, pre, code, table, header, nav, aside, footer, [role="button"], [contenteditable="true"]'
-    );
-    const targets = [];
-    const maxCheck = Math.min(candidates.length, 600);
-
-    for (let i = 0; i < maxCheck; i++) {
-      const el = candidates[i];
-      const tag = el.tagName;
+    // Collect all visible elements inside viewport and cone, then sort by distance and take 12 closest
+    const inCone = [];
+    for (const el of this.visibleSet) {
+      if (!el.isConnected) {
+        this.visibleSet.delete(el);
+        continue;
+      }
+      const tag = (el.tagName || '').toUpperCase();
       const rect = el.getBoundingClientRect();
       if (tag === 'HR') {
         if (rect.width < 20 || rect.height < 1) continue;
@@ -231,6 +296,14 @@ class PetSensors {
       while (diff < -Math.PI) diff += Math.PI * 2;
       if (Math.abs(diff) > halfFov) continue;
 
+      inCone.push({ el, tag, rect, cx, cy, dist });
+    }
+
+    inCone.sort((a, b) => a.dist - b.dist);
+
+    const targets = [];
+    for (let i = 0; i < inCone.length && targets.length < 12; i++) {
+      const { el, tag, rect, cx, cy } = inCone[i];
       if (this.isElementPrivateOrIgnored(el)) continue;
 
       const style = window.getComputedStyle(el);
@@ -289,8 +362,6 @@ class PetSensors {
         temp: isPlaying || caretHeat ? 'hot' : 'cool',
         features
       });
-
-      if (targets.length >= 12) break;
     }
 
     const crumbs = this.hotCrumbs.map((c) => ({
@@ -329,10 +400,12 @@ class PetSensors {
       });
     }
 
+    this.lastScanMs = performance.now() - t0;
     return {
       targets,
       hotCrumbs: crumbs,
-      caretHeatZone: this.caretHeatZone
+      caretHeatZone: this.caretHeatZone,
+      scanMs: this.lastScanMs
     };
   }
 }

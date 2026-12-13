@@ -370,7 +370,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       const ready = await ensureOffscreenDocument();
       if (!ready) {
-        sendResponse(null);
+        sendResponse({ ok: false, error: 'offscreen недоступен' });
         return;
       }
       try {
@@ -381,9 +381,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           actionBiases: msg.actionBiases,
           lastAction: msg.lastAction
         });
-        sendResponse(result || null);
-      } catch {
-        sendResponse(null);
+        sendResponse(result || { ok: false, error: 'пустой ответ offscreen' });
+      } catch (err) {
+        sendResponse({ ok: false, error: (err && err.message) || 'ошибка связи с offscreen' });
       }
     })();
     return true;

@@ -8,17 +8,21 @@ const CONCEPTS = [
 
 let session = null;
 let initPromise = null;
-let initFailed = false;
+let lastInitError = null;
+let lastInitAttempt = 0;
 
 async function ensureSession() {
   if (session) return session;
-  if (initFailed) return null;
+  const now = Date.now();
   if (initPromise) return initPromise;
+  // Allow retry after 5s cooldown if previous attempt failed
+  if (lastInitError && now - lastInitAttempt < 5000) return null;
 
+  lastInitAttempt = now;
   initPromise = (async () => {
     try {
       if (typeof ort === 'undefined') {
-        initFailed = true;
+        lastInitError = 'ort.min.js не загружен';
         return null;
       }
       ort.env.wasm.wasmPaths = chrome.runtime.getURL('lib/ort/');
@@ -27,10 +31,11 @@ async function ensureSession() {
       session = await ort.InferenceSession.create(modelUrl, {
         executionProviders: ['wasm']
       });
+      lastInitError = null;
       return session;
     } catch (err) {
-      console.warn('[OctopusPet Offscreen] ONNX init failed:', err);
-      initFailed = true;
+      lastInitError = (err && err.message) ? err.message : String(err);
+      console.warn('[OctopusPet Offscreen] ONNX init failed:', lastInitError);
       return null;
     } finally {
       initPromise = null;
@@ -41,9 +46,13 @@ async function ensureSession() {
 }
 
 async function evaluateBatch(featuresList, brainState, actionBiases, lastAction) {
-  if (!Array.isArray(featuresList) || featuresList.length === 0) return null;
+  if (!Array.isArray(featuresList) || featuresList.length === 0) {
+    return { ok: false, error: 'нет целей' };
+  }
   const sess = await ensureSession();
-  if (!sess) return null;
+  if (!sess) {
+    return { ok: false, error: lastInitError || 'сессия ONNX недоступна' };
+  }
 
   const N = featuresList.length;
   const A = ACTIONS.length;
@@ -139,12 +148,14 @@ async function evaluateBatch(featuresList, brainState, actionBiases, lastAction)
     }
 
     return {
+      ok: true,
       best: bestOverall,
       perTarget
     };
   } catch (err) {
-    console.warn('[OctopusPet Offscreen] Inference error:', err);
-    return null;
+    const msg = (err && err.message) ? err.message : String(err);
+    console.warn('[OctopusPet Offscreen] Inference error:', msg);
+    return { ok: false, error: msg };
   }
 }
 

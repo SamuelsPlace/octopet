@@ -130,8 +130,9 @@ class PetWorldActions {
       y = Math.max(20, prev.y - 10);
     }
 
-    // 1. Check for SVG or nested SVG
-    const svgEl = el ? (el.tagName === 'SVG' ? el : el.querySelector('svg')) : null;
+    // 1. Check for SVG or nested SVG (case-insensitive tagName for HTML documents)
+    const elTag = el ? (el.tagName || '').toUpperCase() : '';
+    const svgEl = el ? (elTag === 'SVG' ? el : el.querySelector('svg')) : null;
     if (svgEl) {
       try {
         const clone = svgEl.cloneNode(true);
@@ -161,7 +162,7 @@ class PetWorldActions {
     }
 
     // 2. Check for IMG
-    if (el && el.tagName === 'IMG' && (el.currentSrc || el.src)) {
+    if (elTag === 'IMG' && (el.currentSrc || el.src)) {
       const img = new Image();
       img.src = el.currentSrc || el.src;
       const ratio = target.rect.width / Math.max(1, target.rect.height);

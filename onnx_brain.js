@@ -3,13 +3,14 @@
 class OnnxPetBrain {
   constructor() {
     this.lastAction = null;
+    this.lastDecisionInfo = null;
   }
 
   async init() {
     // Session lives in Offscreen Document; no per-tab initialization needed
   }
 
-  heuristicEvaluate(targets, brain, worldActions) {
+  heuristicEvaluate(targets, brain, worldActions, reason = 'фолбэк') {
     let bestOverall = null;
 
     for (let i = 0; i < targets.length; i++) {
@@ -70,6 +71,13 @@ class OnnxPetBrain {
 
     if (bestOverall) {
       this.lastAction = bestOverall.action;
+      this.lastDecisionInfo = {
+        source: 'эвристика',
+        reason,
+        concept: bestOverall.concept,
+        action: bestOverall.action,
+        score: bestOverall.score
+      };
     }
     return bestOverall;
   }
@@ -85,6 +93,7 @@ class OnnxPetBrain {
       trust: brain.trust
     };
     const actionBiases = worldActions ? worldActions.actionBias : {};
+    let fallbackReason = 'ошибка запроса';
 
     try {
       const response = await chrome.runtime.sendMessage({
@@ -95,7 +104,7 @@ class OnnxPetBrain {
         lastAction: this.lastAction
       });
 
-      if (response && response.best && Array.isArray(response.perTarget)) {
+      if (response && response.ok && response.best && Array.isArray(response.perTarget)) {
         for (let i = 0; i < targets.length; i++) {
           const info = response.perTarget[i];
           if (info) {
@@ -106,6 +115,13 @@ class OnnxPetBrain {
         }
         const bestTarget = targets[response.best.index] || targets[0];
         this.lastAction = response.best.action;
+        this.lastDecisionInfo = {
+          source: 'ONNX',
+          reason: '',
+          concept: response.best.concept,
+          action: response.best.action,
+          score: response.best.score
+        };
         return {
           score: response.best.score,
           target: bestTarget,
@@ -114,11 +130,14 @@ class OnnxPetBrain {
           confidence: response.best.confidence
         };
       }
-    } catch {
-      // Fallback to local heuristic below
+      if (response && response.error) {
+        fallbackReason = response.error;
+      }
+    } catch (err) {
+      fallbackReason = (err && err.message) || 'ошибка соединения';
     }
 
-    return this.heuristicEvaluate(targets, brain, worldActions);
+    return this.heuristicEvaluate(targets, brain, worldActions, fallbackReason);
   }
 }
 

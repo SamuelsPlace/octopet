@@ -216,6 +216,8 @@
       targets: sensorSnapshot.targets,
       hotCrumbs: sensorSnapshot.hotCrumbs,
       caretHeatZone: sensorSnapshot.caretHeatZone,
+      scanMs: sensorSnapshot.scanMs || 0,
+      decisionInfo: onnxBrain ? onnxBrain.lastDecisionInfo : null,
       trophies: worldActions ? worldActions.trophies : []
     });
 
