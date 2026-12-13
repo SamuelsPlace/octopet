@@ -1,5 +1,8 @@
 // sensors.js — Privacy-first DOM & environment sensor parser (25 normalized features)
 
+(() => {
+  if (window.PetSensors) return;
+
 class PetSensors {
   constructor() {
     this.STOP_DOMAINS = [
@@ -413,3 +416,4 @@ class PetSensors {
 }
 
 window.PetSensors = PetSensors;
+})();

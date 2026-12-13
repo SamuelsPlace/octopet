@@ -1,5 +1,8 @@
 // world_actions.js — 8 physical actions, combo detector, and sleep-consolidation memory
 
+(() => {
+  if (window.PetWorldActions) return;
+
 class PetWorldActions {
   constructor() {
     this.trophies = []; // { el, kind, ..., regrowAt }
@@ -520,3 +523,4 @@ class PetWorldActions {
 }
 
 window.PetWorldActions = PetWorldActions;
+})();

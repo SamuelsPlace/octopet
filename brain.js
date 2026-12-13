@@ -1,5 +1,8 @@
 // brain.js — Utility AI, needs, and state management (separated from rendering)
 
+(() => {
+  if (window.OctopusBrain) return;
+
 class OctopusBrain {
   constructor(W, H, initialState = {}) {
     this.W = W;
@@ -250,3 +253,4 @@ class OctopusBrain {
 }
 
 window.OctopusBrain = OctopusBrain;
+})();

@@ -1,5 +1,8 @@
 // body.js — Tentacle physics and Canvas rendering (separated from AI)
 
+(() => {
+  if (window.OctopusBody) return;
+
 class OctopusBody {
   constructor(canvas, brain) {
     this.canvas = canvas;
@@ -415,3 +418,4 @@ class OctopusBody {
 }
 
 window.OctopusBody = OctopusBody;
+})();
