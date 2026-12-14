@@ -5,7 +5,10 @@
   window.__octopusPetInitialized = true;
 
   let host = null;
+  let shadowRoot = null;
   let canvas = null;
+  let petHandle = null;
+  let trophyHandles = [];
   let brain = null;
   let body = null;
   let sensors = null;
@@ -20,7 +23,7 @@
   let lastInferTime = 0;
   let inferInFlight = false;
   let pendingDecision = null;
-  let draggingPet = null;
+  let dragState = null;
   let sensorSnapshot = { targets: [], inputAvoidZone: null };
 
   const mouse = {
@@ -30,9 +33,245 @@
     last: performance.now()
   };
 
+  function createGrabHandle(isPet) {
+    const el = document.createElement('div');
+    el.style.cssText = [
+      'position: fixed',
+      'left: 0',
+      'top: 0',
+      'pointer-events: auto',
+      'cursor: grab',
+      'touch-action: none',
+      'background: transparent',
+      'user-select: none',
+      isPet ? 'border-radius: 50%' : 'border-radius: 6px'
+    ].join(';');
+    return el;
+  }
+
+  function pushDragSample(samples, x, y, t) {
+    samples.push({ x, y, t });
+    if (samples.length > 4) samples.shift();
+  }
+
+  function computeThrowVelocity(samples, now) {
+    if (!samples || samples.length < 2) return { vx: 0, vy: 0 };
+    const s2 = samples[samples.length - 1];
+    if (now - s2.t > 120) return { vx: 0, vy: 0 };
+    const s1 = samples[samples.length - 2];
+    const dtMs = Math.max(8, s2.t - s1.t);
+    const vx = Math.max(-1200, Math.min(1200, ((s2.x - s1.x) / dtMs) * 1000));
+    const vy = Math.max(-1200, Math.min(1200, ((s2.y - s1.y) / dtMs) * 1000));
+    return { vx, vy };
+  }
+
+  function bindPetHandleEvents(handle) {
+    handle.addEventListener('pointerdown', (e) => {
+      if (!isActive || !brain) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { handle.setPointerCapture(e.pointerId); } catch {}
+      handle.style.cursor = 'grabbing';
+
+      const now = performance.now();
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      mouse.last = now;
+      if (sensors) sensors.markActivity(now);
+
+      dragState = {
+        kind: 'pet',
+        handle,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        x: e.clientX,
+        y: e.clientY,
+        moved: false,
+        punished: false,
+        grabbedPending: pendingDecision,
+        samples: [{ x: e.clientX, y: e.clientY, t: now }]
+      };
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragState || dragState.kind !== 'pet' || dragState.pointerId !== e.pointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const now = performance.now();
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      mouse.last = now;
+      if (sensors) sensors.markActivity(now);
+
+      dragState.x = e.clientX;
+      dragState.y = e.clientY;
+      pushDragSample(dragState.samples, e.clientX, e.clientY, now);
+
+      if (!dragState.moved && Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) >= 6) {
+        dragState.moved = true;
+        if (dragState.grabbedPending) {
+          if (worldActions) {
+            worldActions.penalizeIntentOrRecent(dragState.grabbedPending, 'drag_away', now);
+          }
+          dragState.punished = true;
+          dragState.grabbedPending = null;
+        }
+        pendingDecision = null;
+        if (brain) {
+          brain.activeTarget = null;
+          brain.spot = { x: e.clientX, y: e.clientY };
+        }
+      }
+    });
+
+    const finishPetDrag = (e) => {
+      if (!dragState || dragState.kind !== 'pet' || dragState.pointerId !== e.pointerId) return;
+      e.stopPropagation();
+      handle.style.cursor = 'grab';
+      try { handle.releasePointerCapture(e.pointerId); } catch {}
+
+      const st = dragState;
+      dragState = null;
+      if (!isActive || !brain) return;
+
+      const now = performance.now();
+      if (!st.moved) {
+        if (e.altKey) {
+          brain.spawnFood(e.clientX, e.clientY);
+          if (worldActions) worldActions.recordUserInteraction('feed', brain, now);
+        } else {
+          brain.pokeHead();
+          if (worldActions) {
+            worldActions.penalizeIntentOrRecent(st.grabbedPending || pendingDecision, 'poke', now);
+          }
+          pendingDecision = null;
+        }
+        syncToBackground();
+      } else {
+        const { vx, vy } = computeThrowVelocity(st.samples, now);
+        brain.head.vx = Math.max(-250, Math.min(250, vx * 0.33));
+        brain.head.vy = Math.max(-250, Math.min(250, vy * 0.33));
+        brain.spot = { x: brain.head.x, y: brain.head.y };
+        if (worldActions && !st.punished) {
+          worldActions.recordUserInteraction('alt_drag', brain, now);
+        }
+        syncToBackground();
+      }
+    };
+
+    handle.addEventListener('pointerup', finishPetDrag);
+    handle.addEventListener('pointercancel', finishPetDrag);
+  }
+
+  function bindTrophyHandleEvents(handle, indexGetter) {
+    handle.addEventListener('pointerdown', (e) => {
+      if (!isActive || !worldActions) return;
+      const o = worldActions.trophies[indexGetter()];
+      if (!o) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { handle.setPointerCapture(e.pointerId); } catch {}
+      handle.style.cursor = 'grabbing';
+
+      const now = performance.now();
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      mouse.last = now;
+      if (sensors) sensors.markActivity(now);
+
+      o.held = true;
+      o.vx = 0;
+      o.vy = 0;
+
+      dragState = {
+        kind: 'trophy',
+        trophy: o,
+        handle,
+        pointerId: e.pointerId,
+        offsetX: o.x - e.clientX,
+        offsetY: o.y - e.clientY,
+        samples: [{ x: e.clientX, y: e.clientY, t: now }]
+      };
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragState || dragState.kind !== 'trophy' || dragState.pointerId !== e.pointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const now = performance.now();
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      mouse.last = now;
+      if (sensors) sensors.markActivity(now);
+
+      const o = dragState.trophy;
+      o.x = e.clientX + dragState.offsetX;
+      o.y = e.clientY + dragState.offsetY;
+      o.vx = 0;
+      o.vy = 0;
+      pushDragSample(dragState.samples, e.clientX, e.clientY, now);
+    });
+
+    const finishTrophyDrag = (e) => {
+      if (!dragState || dragState.kind !== 'trophy' || dragState.pointerId !== e.pointerId) return;
+      e.stopPropagation();
+      handle.style.cursor = 'grab';
+      try { handle.releasePointerCapture(e.pointerId); } catch {}
+
+      const st = dragState;
+      dragState = null;
+      const o = st.trophy;
+      if (!o) return;
+      o.held = false;
+      const { vx, vy } = computeThrowVelocity(st.samples, performance.now());
+      o.vx = vx;
+      o.vy = vy;
+    };
+
+    handle.addEventListener('pointerup', finishTrophyDrag);
+    handle.addEventListener('pointercancel', finishTrophyDrag);
+  }
+
+  function updateGrabHandles() {
+    if (!shadowRoot || !brain) return;
+    if (petHandle) {
+      const size = Math.max(36, Math.round(110 * brain.S));
+      petHandle.style.display = 'block';
+      petHandle.style.width = `${size}px`;
+      petHandle.style.height = `${size}px`;
+      petHandle.style.transform = `translate3d(${brain.head.x - size / 2}px, ${brain.head.y - size / 2}px, 0)`;
+    }
+
+    const list = worldActions && Array.isArray(worldActions.trophies) ? worldActions.trophies : [];
+    while (trophyHandles.length < list.length) {
+      const idx = trophyHandles.length;
+      const h = createGrabHandle(false);
+      bindTrophyHandleEvents(h, () => idx);
+      shadowRoot.appendChild(h);
+      trophyHandles.push(h);
+    }
+
+    for (let i = 0; i < trophyHandles.length; i++) {
+      const h = trophyHandles[i];
+      if (i < list.length) {
+        const o = list[i];
+        const w = Math.max(24, Math.round(o.w + 8));
+        const hPx = Math.max(24, Math.round(o.h + 8));
+        h.style.display = 'block';
+        h.style.width = `${w}px`;
+        h.style.height = `${hPx}px`;
+        h.style.transform = `translate3d(${o.x - w / 2}px, ${o.y - hPx / 2}px, 0)`;
+      } else {
+        h.style.display = 'none';
+      }
+    }
+  }
+
   function ensureOverlay() {
     if (host && canvas) {
       host.style.display = 'block';
+      if (petHandle) petHandle.style.display = 'block';
       return;
     }
 
@@ -52,10 +291,14 @@
       'overflow: hidden'
     ].join(';');
 
-    const shadow = host.attachShadow({ mode: 'open' });
+    shadowRoot = host.attachShadow({ mode: 'open' });
     canvas = document.createElement('canvas');
     canvas.style.cssText = 'width: 100%; height: 100%; display: block; pointer-events: none;';
-    shadow.appendChild(canvas);
+    shadowRoot.appendChild(canvas);
+
+    petHandle = createGrabHandle(true);
+    bindPetHandleEvents(petHandle);
+    shadowRoot.appendChild(petHandle);
 
     (document.documentElement || document.body).appendChild(host);
     resizeCanvas();
@@ -133,6 +376,9 @@
     }
     isActive = false;
     pendingDecision = null;
+    dragState = null;
+    if (petHandle) petHandle.style.display = 'none';
+    for (const h of trophyHandles) h.style.display = 'none';
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -158,6 +404,14 @@
     const lastActivity = sensors ? sensors.lastActivityTime : mouse.last;
     const inputAvoidZone = sensors ? sensors.getInputAvoidZone(now) : null;
     const stateChanged = brain.think(dt, mouse, now, lastActivity, inputAvoidZone);
+
+    if (dragState && dragState.kind === 'pet' && dragState.moved) {
+      brain.head.x = dragState.x;
+      brain.head.y = dragState.y;
+      brain.head.vx = 0;
+      brain.head.vy = 0;
+    }
+
     body.physics(now / 1000, mouse);
 
     if (sensors && now - lastScanTime > 150) {
@@ -195,7 +449,7 @@
       onnxBrain &&
       brain.state !== 'спит' &&
       brain.fear < 0.2 &&
-      !draggingPet &&
+      !dragState &&
       !inferInFlight &&
       !pendingDecision &&
       (!worldActions || worldActions.isMemoryReady) &&
@@ -246,6 +500,8 @@
       }
     }
 
+    updateGrabHandles();
+
     body.draw(now / 1000, mouse, {
       enabled: showVision,
       targets: sensorSnapshot.targets,
@@ -288,23 +544,7 @@
     if (sensors) sensors.markActivity(mouse.last);
     wipeInkAt(e.clientX, e.clientY);
 
-    // Alt + Drag to move octopus
-    if (draggingPet && brain && body) {
-      if (Math.hypot(e.clientX - draggingPet.startX, e.clientY - draggingPet.startY) > 6) {
-        draggingPet.moved = true;
-      }
-      if (draggingPet.moved) {
-        brain.head.x = e.clientX;
-        brain.head.y = e.clientY;
-        brain.head.vx = 0;
-        brain.head.vy = 0;
-        brain.spot = { x: e.clientX, y: e.clientY };
-        brain.activeTarget = null;
-        pendingDecision = null;
-        body.resetArmsToHead();
-      }
-      return;
-    }
+    if (dragState) return;
 
     // Explicit shoo gesture: 2+ fast back-and-forth waves near head within 1s
     if (brain && brain.recordShooSample(dx, mouse.speed, e.clientX, e.clientY, mouse.last)) {
@@ -332,46 +572,14 @@
     wipeInkAt(e.clientX, e.clientY);
 
     if (e.altKey) {
-      const nearOcto = Math.hypot(e.clientX - brain.head.x, e.clientY - brain.head.y) < 75 * brain.S;
-      if (nearOcto) {
-        draggingPet = { startX: e.clientX, startY: e.clientY, moved: false };
-      } else {
-        brain.spawnFood(e.clientX, e.clientY);
-        if (worldActions) worldActions.recordUserInteraction('feed', brain, mouse.last);
-        syncToBackground();
-      }
-      return;
-    }
-
-    if (brain.isHeadHit(e.clientX, e.clientY)) {
-      brain.pokeHead();
-      if (worldActions) worldActions.penalizeIntentOrRecent(pendingDecision, 'poke', mouse.last);
-      pendingDecision = null;
-      syncToBackground();
-    }
-  }
-
-  function onPointerUp(e) {
-    if (!draggingPet) return;
-    const wasMoved = draggingPet.moved;
-    draggingPet = null;
-    if (!isActive || !brain) return;
-
-    const now = performance.now();
-    if (wasMoved) {
-      if (worldActions) worldActions.recordUserInteraction('alt_drag', brain, now);
-      syncToBackground();
-    } else if (e.altKey) {
       brain.spawnFood(e.clientX, e.clientY);
-      if (worldActions) worldActions.recordUserInteraction('feed', brain, now);
+      if (worldActions) worldActions.recordUserInteraction('feed', brain, mouse.last);
       syncToBackground();
     }
   }
 
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('pointerdown', onPointerDown, { passive: true });
-  window.addEventListener('pointerup', onPointerUp, { passive: true });
-  window.addEventListener('pointercancel', onPointerUp, { passive: true });
   window.addEventListener('resize', resizeCanvas, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && isActive && worldActions) {
