@@ -1,76 +1,85 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Octopus Pet</title>
+  <title>Octopet</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <div class="card">
-    <div class="header">
-      <span class="title">Осьминог</span>
-      <span id="state-badge" class="badge">...</span>
-    </div>
+    <!-- Compact Header: Mini-Avatar + Status/Mood + Domain Toggle -->
+    <header class="header">
+      <div class="header-left">
+        <div class="mini-avatar" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="32" height="32">
+            <path d="M9 23 C6 10, 34 10, 31 23 C28 27, 12 27, 9 23 Z" fill="#67e8f9" stroke="#14202b" stroke-width="2"/>
+            <circle cx="15.5" cy="19" r="3" fill="#fffdf2" stroke="#14202b" stroke-width="1"/>
+            <circle cx="24.5" cy="19" r="3" fill="#fffdf2" stroke="#14202b" stroke-width="1"/>
+            <circle cx="15.8" cy="19" r="1.3" fill="#14202b"/>
+            <circle cx="24.8" cy="19" r="1.3" fill="#14202b"/>
+            <path d="M11 26 Q9 32 12 34 M16 26 Q16 32 17 34 M24 26 Q24 32 23 34 M29 26 Q31 32 28 34" stroke="#14202b" stroke-width="2" stroke-linecap="round" fill="none"/>
+          </svg>
+        </div>
+        <div class="header-meta">
+          <div class="title-row">
+            <span class="title" data-i18n="extShortName">Octopet</span>
+            <span id="state-badge" class="badge">...</span>
+          </div>
+          <div class="sub-meta">
+            <span id="mood-info">—</span>
+            <span class="dot">·</span>
+            <span id="tab-info">—</span>
+          </div>
+        </div>
+      </div>
 
-    <div class="info">
-      <div class="row">
-        <span class="label">Вкладка:</span>
-        <span id="tab-info" class="value">—</span>
-      </div>
-      <div class="row">
-        <span class="label">Доверие:</span>
-        <span id="trust-info" class="value">—</span>
-      </div>
-      <div class="row">
-        <span class="label">Концепты:</span>
-        <span id="concepts-info" class="value">0</span>
-      </div>
-      <div class="row">
-        <span class="label">Комбинации:</span>
-        <span id="combos-info" class="value">0</span>
-      </div>
-    </div>
+      <label class="switch" id="site-switch-label" title="Show on this site">
+        <input type="checkbox" id="site-toggle" checked>
+        <span class="slider"></span>
+      </label>
+    </header>
 
-    <div class="section">
-      <div class="section-title">Характер и образ</div>
-      <div class="row">
-        <span class="label">Настроение:</span>
-        <span id="mood-info" class="value">—</span>
+    <!-- Trust Bar + Preferences + Learned Topics -->
+    <section class="panel">
+      <div class="trust-row">
+        <span class="label" data-i18n="trustLabel">Trust</span>
+        <span id="trust-info" class="trust-pct">0%</span>
       </div>
-      <div class="row">
-        <span class="label">Фаза:</span>
-        <span id="phase-info" class="value">—</span>
+      <div class="trust-track">
+        <div id="trust-bar" class="trust-fill"></div>
       </div>
       <div id="affinities-chips" class="chips-wrap"></div>
       <div id="vocab-chips" class="chips-wrap"></div>
+    </section>
 
-      <div class="sub-label">Характер</div>
-      <div id="preset-group" class="pill-grid"></div>
+    <!-- Symmetric Grids: Personality & Accessory -->
+    <section class="panel">
+      <div class="sub-label" data-i18n="personalityLabel">Personality</div>
+      <div id="preset-group" class="grid-2"></div>
 
-      <div class="sub-label">Аксессуар</div>
-      <div id="accessory-group" class="pill-grid pill-grid-acc"></div>
+      <div class="sub-label" data-i18n="accessoryLabel">Accessory</div>
+      <div id="accessory-group" class="grid-acc"></div>
+    </section>
+
+    <!-- Primary CTA & Prominent Control Hint -->
+    <button id="call-btn" class="btn-primary" data-i18n="callHereBtn">Call Here</button>
+
+    <div class="hint-card" data-i18n="controlsHint">Alt + Click — drop food · Click head — startle</div>
+
+    <!-- Compact Settings -->
+    <div class="settings-box">
+      <label class="toggle-row">
+        <span data-i18n="visionToggleLabel">Show vision vector</span>
+        <input type="checkbox" id="vision-toggle">
+      </label>
     </div>
 
-    <button id="call-btn" class="btn">Позвать сюда</button>
-    <button id="reset-btn" class="btn btn-secondary">Сбросить память пета</button>
-
-    <label class="toggle-row">
-      <span>Показывать на этом сайте</span>
-      <input type="checkbox" id="site-toggle" checked>
-    </label>
-
-    <label class="toggle-row">
-      <span>Показывать вектор зрения</span>
-      <input type="checkbox" id="vision-toggle">
-    </label>
-
-    <label id="debug-log-row" class="toggle-row">
-      <span>Дебаг-логи в консоль</span>
-      <input type="checkbox" id="debug-log-toggle">
-    </label>
-
-    <div class="hint">Alt + Клик — бросить еду · Клик по голове — испугать</div>
+    <!-- Footer: Two-click Reset Memory -->
+    <footer class="footer">
+      <button id="reset-btn" type="button" class="link-danger" data-i18n="resetMemoryBtn">Reset memory</button>
+    </footer>
   </div>
+
   <script src="debug_log.js"></script>
   <script src="popup.js"></script>
 </body>

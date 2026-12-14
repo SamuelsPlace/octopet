@@ -1,0 +1,154 @@
+{
+  "extName": {
+    "message": "Octopet: 本地 AI 小章魚"
+  },
+  "extShortName": {
+    "message": "Octopet"
+  },
+  "extDescription": {
+    "message": "由瀏覽器內本地 ONNX 神經網路驅動的小章魚夥伴，在網頁上陪伴並與你互動。"
+  },
+  "siteToggleTitle": {
+    "message": "在此網站顯示"
+  },
+  "tabNotActive": {
+    "message": "未啟用"
+  },
+  "tabThisTab": {
+    "message": "在目前分頁"
+  },
+  "tabOtherTab": {
+    "message": "分頁 #$1",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "trustLabel": {
+    "message": "信任度"
+  },
+  "moodLabel": {
+    "message": "心情"
+  },
+  "likesPrefix": {
+    "message": "喜歡"
+  },
+  "fearsPrefix": {
+    "message": "害怕"
+  },
+  "topicsLabel": {
+    "message": "學到的主題"
+  },
+  "personalityLabel": {
+    "message": "性格"
+  },
+  "accessoryLabel": {
+    "message": "配飾"
+  },
+  "presetBalanced": {
+    "message": "均衡"
+  },
+  "presetKlepto": {
+    "message": "收集癖"
+  },
+  "presetGremlin": {
+    "message": "調皮鬼"
+  },
+  "presetShy": {
+    "message": "害羞"
+  },
+  "accNone": {
+    "message": "無"
+  },
+  "accGlasses": {
+    "message": "眼鏡"
+  },
+  "accCrown": {
+    "message": "皇冠"
+  },
+  "accHeadphones": {
+    "message": "耳機"
+  },
+  "accTophat": {
+    "message": "禮帽"
+  },
+  "stateWalking": {
+    "message": "漫步中"
+  },
+  "stateEating": {
+    "message": "進食中"
+  },
+  "statePlaying": {
+    "message": "玩耍中"
+  },
+  "stateSleeping": {
+    "message": "睡覺中"
+  },
+  "stateHiding": {
+    "message": "躲藏中"
+  },
+  "stateRaging": {
+    "message": "撒歡中"
+  },
+  "stateSulking": {
+    "message": "生悶氣"
+  },
+  "stateMimic": {
+    "message": "擬態中"
+  },
+  "moodCalm": {
+    "message": "平靜"
+  },
+  "moodPlayful": {
+    "message": "頑皮"
+  },
+  "moodLazy": {
+    "message": "慵懶"
+  },
+  "moodSuspicious": {
+    "message": "警惕"
+  },
+  "moodSulking": {
+    "message": "鬧彆扭"
+  },
+  "moodExcited": {
+    "message": "興奮"
+  },
+  "domButton": {
+    "message": "按鈕"
+  },
+  "domIcon": {
+    "message": "圖示"
+  },
+  "domImage": {
+    "message": "圖片"
+  },
+  "domVideo": {
+    "message": "影片"
+  },
+  "domHeading": {
+    "message": "標題"
+  },
+  "domModal": {
+    "message": "彈窗"
+  },
+  "domCode": {
+    "message": "程式碼"
+  },
+  "callHereBtn": {
+    "message": "召喚到這裡"
+  },
+  "visionToggleLabel": {
+    "message": "顯示視線向量"
+  },
+  "controlsHint": {
+    "message": "Alt + 點擊 — 投餵食物 · 點擊頭部 — 嚇牠一跳"
+  },
+  "resetMemoryBtn": {
+    "message": "重設記憶"
+  },
+  "resetMemoryConfirm": {
+    "message": "再次點擊確認重設"
+  }
+}

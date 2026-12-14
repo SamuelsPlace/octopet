@@ -1,0 +1,154 @@
+{
+  "extName": {
+    "message": "Octopet: ローカルAIフレンド"
+  },
+  "extShortName": {
+    "message": "Octopet"
+  },
+  "extDescription": {
+    "message": "ブラウザ内のローカルONNXニューラルネットで動く、Webページ上で暮らすかわいいタコのAIコンパニオン。"
+  },
+  "siteToggleTitle": {
+    "message": "このサイトで表示"
+  },
+  "tabNotActive": {
+    "message": "休止中"
+  },
+  "tabThisTab": {
+    "message": "このタブにいます"
+  },
+  "tabOtherTab": {
+    "message": "タブ #$1",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "trustLabel": {
+    "message": "信頼度"
+  },
+  "moodLabel": {
+    "message": "気分"
+  },
+  "likesPrefix": {
+    "message": "好き"
+  },
+  "fearsPrefix": {
+    "message": "苦手"
+  },
+  "topicsLabel": {
+    "message": "覚えたテーマ"
+  },
+  "personalityLabel": {
+    "message": "性格"
+  },
+  "accessoryLabel": {
+    "message": "アクセサリー"
+  },
+  "presetBalanced": {
+    "message": "バランス"
+  },
+  "presetKlepto": {
+    "message": "コレクター"
+  },
+  "presetGremlin": {
+    "message": "いたずら"
+  },
+  "presetShy": {
+    "message": "はずかし"
+  },
+  "accNone": {
+    "message": "なし"
+  },
+  "accGlasses": {
+    "message": "メガネ"
+  },
+  "accCrown": {
+    "message": "王冠"
+  },
+  "accHeadphones": {
+    "message": "ヘッドホン"
+  },
+  "accTophat": {
+    "message": "シルクハット"
+  },
+  "stateWalking": {
+    "message": "お散歩中"
+  },
+  "stateEating": {
+    "message": "もぐもぐ"
+  },
+  "statePlaying": {
+    "message": "遊び中"
+  },
+  "stateSleeping": {
+    "message": "おやすみ"
+  },
+  "stateHiding": {
+    "message": "かくれんぼ"
+  },
+  "stateRaging": {
+    "message": "大はしゃぎ"
+  },
+  "stateSulking": {
+    "message": "すねてる"
+  },
+  "stateMimic": {
+    "message": "擬態中"
+  },
+  "moodCalm": {
+    "message": "おだやか"
+  },
+  "moodPlayful": {
+    "message": "あそびたい"
+  },
+  "moodLazy": {
+    "message": "ねむい"
+  },
+  "moodSuspicious": {
+    "message": "ようじん"
+  },
+  "moodSulking": {
+    "message": "ふきげん"
+  },
+  "moodExcited": {
+    "message": "わくわく"
+  },
+  "domButton": {
+    "message": "ボタン"
+  },
+  "domIcon": {
+    "message": "アイコン"
+  },
+  "domImage": {
+    "message": "画像"
+  },
+  "domVideo": {
+    "message": "動画"
+  },
+  "domHeading": {
+    "message": "見出し"
+  },
+  "domModal": {
+    "message": "ウィンドウ"
+  },
+  "domCode": {
+    "message": "コード"
+  },
+  "callHereBtn": {
+    "message": "ここに呼ぶ"
+  },
+  "visionToggleLabel": {
+    "message": "視線ベクトルを表示"
+  },
+  "controlsHint": {
+    "message": "Alt + クリックでエサ · 頭をクリックでびっくり"
+  },
+  "resetMemoryBtn": {
+    "message": "記憶をリセット"
+  },
+  "resetMemoryConfirm": {
+    "message": "もう一度クリックして確定"
+  }
+}

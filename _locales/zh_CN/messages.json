@@ -1,0 +1,154 @@
+{
+  "extName": {
+    "message": "Octopet: 本地 AI 小章鱼"
+  },
+  "extShortName": {
+    "message": "Octopet"
+  },
+  "extDescription": {
+    "message": "由浏览器内本地 ONNX 神经网络驱动的桌面宠物小章鱼，在网页上陪伴并与你互动。"
+  },
+  "siteToggleTitle": {
+    "message": "在此网站显示"
+  },
+  "tabNotActive": {
+    "message": "未激活"
+  },
+  "tabThisTab": {
+    "message": "在当前标签页"
+  },
+  "tabOtherTab": {
+    "message": "标签页 #$1",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "trustLabel": {
+    "message": "信任度"
+  },
+  "moodLabel": {
+    "message": "心情"
+  },
+  "likesPrefix": {
+    "message": "喜欢"
+  },
+  "fearsPrefix": {
+    "message": "害怕"
+  },
+  "topicsLabel": {
+    "message": "学到的主题"
+  },
+  "personalityLabel": {
+    "message": "性格"
+  },
+  "accessoryLabel": {
+    "message": "配饰"
+  },
+  "presetBalanced": {
+    "message": "均衡"
+  },
+  "presetKlepto": {
+    "message": "收集癖"
+  },
+  "presetGremlin": {
+    "message": "调皮鬼"
+  },
+  "presetShy": {
+    "message": "害羞"
+  },
+  "accNone": {
+    "message": "无"
+  },
+  "accGlasses": {
+    "message": "眼镜"
+  },
+  "accCrown": {
+    "message": "皇冠"
+  },
+  "accHeadphones": {
+    "message": "耳机"
+  },
+  "accTophat": {
+    "message": "礼帽"
+  },
+  "stateWalking": {
+    "message": "漫步中"
+  },
+  "stateEating": {
+    "message": "进食中"
+  },
+  "statePlaying": {
+    "message": "玩耍中"
+  },
+  "stateSleeping": {
+    "message": "睡觉中"
+  },
+  "stateHiding": {
+    "message": "躲藏中"
+  },
+  "stateRaging": {
+    "message": "撒欢中"
+  },
+  "stateSulking": {
+    "message": "生闷气"
+  },
+  "stateMimic": {
+    "message": "拟态中"
+  },
+  "moodCalm": {
+    "message": "平静"
+  },
+  "moodPlayful": {
+    "message": "顽皮"
+  },
+  "moodLazy": {
+    "message": "慵懒"
+  },
+  "moodSuspicious": {
+    "message": "警惕"
+  },
+  "moodSulking": {
+    "message": "闹别扭"
+  },
+  "moodExcited": {
+    "message": "兴奋"
+  },
+  "domButton": {
+    "message": "按钮"
+  },
+  "domIcon": {
+    "message": "图标"
+  },
+  "domImage": {
+    "message": "图片"
+  },
+  "domVideo": {
+    "message": "视频"
+  },
+  "domHeading": {
+    "message": "标题"
+  },
+  "domModal": {
+    "message": "弹窗"
+  },
+  "domCode": {
+    "message": "代码"
+  },
+  "callHereBtn": {
+    "message": "召唤到这里"
+  },
+  "visionToggleLabel": {
+    "message": "显示视线向量"
+  },
+  "controlsHint": {
+    "message": "Alt + 点击 — 投喂食物 · 点击头部 — 吓它一跳"
+  },
+  "resetMemoryBtn": {
+    "message": "重置记忆"
+  },
+  "resetMemoryConfirm": {
+    "message": "再次点击确认重置"
+  }
+}

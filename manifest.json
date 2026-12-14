@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Octopet: Local AI Friend",
-  "short_name": "Octopet",
+  "default_locale": "en",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
   "version": "1.0.0",
-  "description": "A local AI octopus companion powered by an in-browser ONNX neural network that lives and interacts across your web pages.",
+  "description": "__MSG_extDescription__",
   "permissions": [
     "tabs",
     "storage",
@@ -33,7 +34,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Octopet: Local AI Friend",
+    "default_title": "__MSG_extName__",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

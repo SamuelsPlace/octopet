@@ -1,0 +1,154 @@
+{
+  "extName": {
+    "message": "Octopet: Amigo IA Local"
+  },
+  "extShortName": {
+    "message": "Octopet"
+  },
+  "extDescription": {
+    "message": "Un pulpo compañero con IA local impulsado por una red neuronal ONNX en tu navegador que vive e interactúa en tus páginas web."
+  },
+  "siteToggleTitle": {
+    "message": "Mostrar en este sitio"
+  },
+  "tabNotActive": {
+    "message": "Inactivo"
+  },
+  "tabThisTab": {
+    "message": "En esta pestaña"
+  },
+  "tabOtherTab": {
+    "message": "Pestaña #$1",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "trustLabel": {
+    "message": "Confianza"
+  },
+  "moodLabel": {
+    "message": "Ánimo"
+  },
+  "likesPrefix": {
+    "message": "Le gusta"
+  },
+  "fearsPrefix": {
+    "message": "Teme"
+  },
+  "topicsLabel": {
+    "message": "Temas"
+  },
+  "personalityLabel": {
+    "message": "Personalidad"
+  },
+  "accessoryLabel": {
+    "message": "Accesorio"
+  },
+  "presetBalanced": {
+    "message": "Equilibrado"
+  },
+  "presetKlepto": {
+    "message": "Coleccionista"
+  },
+  "presetGremlin": {
+    "message": "Travieso"
+  },
+  "presetShy": {
+    "message": "Tímido"
+  },
+  "accNone": {
+    "message": "Nada"
+  },
+  "accGlasses": {
+    "message": "Gafas"
+  },
+  "accCrown": {
+    "message": "Corona"
+  },
+  "accHeadphones": {
+    "message": "Auriculares"
+  },
+  "accTophat": {
+    "message": "Sombrero"
+  },
+  "stateWalking": {
+    "message": "Paseando"
+  },
+  "stateEating": {
+    "message": "Comiendo"
+  },
+  "statePlaying": {
+    "message": "Jugando"
+  },
+  "stateSleeping": {
+    "message": "Durmiendo"
+  },
+  "stateHiding": {
+    "message": "Escondido"
+  },
+  "stateRaging": {
+    "message": "Agitado"
+  },
+  "stateSulking": {
+    "message": "Enfadado"
+  },
+  "stateMimic": {
+    "message": "Camuflado"
+  },
+  "moodCalm": {
+    "message": "Tranquilo"
+  },
+  "moodPlayful": {
+    "message": "Juguetón"
+  },
+  "moodLazy": {
+    "message": "Perezoso"
+  },
+  "moodSuspicious": {
+    "message": "Receloso"
+  },
+  "moodSulking": {
+    "message": "Enfurruñado"
+  },
+  "moodExcited": {
+    "message": "Emocionado"
+  },
+  "domButton": {
+    "message": "botones"
+  },
+  "domIcon": {
+    "message": "iconos"
+  },
+  "domImage": {
+    "message": "imágenes"
+  },
+  "domVideo": {
+    "message": "videos"
+  },
+  "domHeading": {
+    "message": "títulos"
+  },
+  "domModal": {
+    "message": "ventanas"
+  },
+  "domCode": {
+    "message": "código"
+  },
+  "callHereBtn": {
+    "message": "Llamar aquí"
+  },
+  "visionToggleLabel": {
+    "message": "Mostrar vector de visión"
+  },
+  "controlsHint": {
+    "message": "Alt + Clic — dar comida · Clic en cabeza — asustar"
+  },
+  "resetMemoryBtn": {
+    "message": "Restablecer memoria"
+  },
+  "resetMemoryConfirm": {
+    "message": "Clic de nuevo para confirmar"
+  }
+}

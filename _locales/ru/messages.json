@@ -1,0 +1,154 @@
+{
+  "extName": {
+    "message": "Octopet: Локальный ИИ-друг"
+  },
+  "extShortName": {
+    "message": "Octopet"
+  },
+  "extDescription": {
+    "message": "Локальный ИИ-осьминог на базе встроенной ONNX-нейросети, который живёт прямо в браузере и взаимодействует со страницами."
+  },
+  "siteToggleTitle": {
+    "message": "Показывать на этом сайте"
+  },
+  "tabNotActive": {
+    "message": "Не активен"
+  },
+  "tabThisTab": {
+    "message": "На этой вкладке"
+  },
+  "tabOtherTab": {
+    "message": "Вкладка #$1",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "trustLabel": {
+    "message": "Доверие"
+  },
+  "moodLabel": {
+    "message": "Настроение"
+  },
+  "likesPrefix": {
+    "message": "Любит"
+  },
+  "fearsPrefix": {
+    "message": "Опасается"
+  },
+  "topicsLabel": {
+    "message": "Изученные темы"
+  },
+  "personalityLabel": {
+    "message": "Характер"
+  },
+  "accessoryLabel": {
+    "message": "Аксессуар"
+  },
+  "presetBalanced": {
+    "message": "Базовый"
+  },
+  "presetKlepto": {
+    "message": "Клептоман"
+  },
+  "presetGremlin": {
+    "message": "Гремлин"
+  },
+  "presetShy": {
+    "message": "Тихоня"
+  },
+  "accNone": {
+    "message": "Нет"
+  },
+  "accGlasses": {
+    "message": "Очки"
+  },
+  "accCrown": {
+    "message": "Корона"
+  },
+  "accHeadphones": {
+    "message": "Наушники"
+  },
+  "accTophat": {
+    "message": "Цилиндр"
+  },
+  "stateWalking": {
+    "message": "Гуляет"
+  },
+  "stateEating": {
+    "message": "Ест"
+  },
+  "statePlaying": {
+    "message": "Играет"
+  },
+  "stateSleeping": {
+    "message": "Спит"
+  },
+  "stateHiding": {
+    "message": "Прячется"
+  },
+  "stateRaging": {
+    "message": "Бесится"
+  },
+  "stateSulking": {
+    "message": "Обиделся"
+  },
+  "stateMimic": {
+    "message": "Маскируется"
+  },
+  "moodCalm": {
+    "message": "Спокойное"
+  },
+  "moodPlayful": {
+    "message": "Игривое"
+  },
+  "moodLazy": {
+    "message": "Ленивое"
+  },
+  "moodSuspicious": {
+    "message": "Подозрительное"
+  },
+  "moodSulking": {
+    "message": "Обиженное"
+  },
+  "moodExcited": {
+    "message": "Воодушевлённое"
+  },
+  "domButton": {
+    "message": "кнопки"
+  },
+  "domIcon": {
+    "message": "иконки"
+  },
+  "domImage": {
+    "message": "картинки"
+  },
+  "domVideo": {
+    "message": "видео"
+  },
+  "domHeading": {
+    "message": "заголовки"
+  },
+  "domModal": {
+    "message": "окна"
+  },
+  "domCode": {
+    "message": "код"
+  },
+  "callHereBtn": {
+    "message": "Позвать сюда"
+  },
+  "visionToggleLabel": {
+    "message": "Показывать вектор зрения"
+  },
+  "controlsHint": {
+    "message": "Alt + Клик — бросить еду · Клик по голове — испугать"
+  },
+  "resetMemoryBtn": {
+    "message": "Сбросить память"
+  },
+  "resetMemoryConfirm": {
+    "message": "Нажмите ещё раз для сброса"
+  }
+}

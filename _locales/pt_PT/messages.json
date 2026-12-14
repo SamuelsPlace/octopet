@@ -1,0 +1,154 @@
+{
+  "extName": {
+    "message": "Octopet: Amigo IA Local"
+  },
+  "extShortName": {
+    "message": "Octopet"
+  },
+  "extDescription": {
+    "message": "Um polvo companheiro com IA local movido por uma rede neuronal ONNX no navegador que vive e interage nas suas páginas."
+  },
+  "siteToggleTitle": {
+    "message": "Mostrar neste site"
+  },
+  "tabNotActive": {
+    "message": "Inativo"
+  },
+  "tabThisTab": {
+    "message": "Neste separador"
+  },
+  "tabOtherTab": {
+    "message": "Separador #$1",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "trustLabel": {
+    "message": "Confiança"
+  },
+  "moodLabel": {
+    "message": "Estado"
+  },
+  "likesPrefix": {
+    "message": "Gosta"
+  },
+  "fearsPrefix": {
+    "message": "Teme"
+  },
+  "topicsLabel": {
+    "message": "Tópicos"
+  },
+  "personalityLabel": {
+    "message": "Personalidade"
+  },
+  "accessoryLabel": {
+    "message": "Acessório"
+  },
+  "presetBalanced": {
+    "message": "Equilibrado"
+  },
+  "presetKlepto": {
+    "message": "Colecionador"
+  },
+  "presetGremlin": {
+    "message": "Traquina"
+  },
+  "presetShy": {
+    "message": "Tímido"
+  },
+  "accNone": {
+    "message": "Nenhum"
+  },
+  "accGlasses": {
+    "message": "Óculos"
+  },
+  "accCrown": {
+    "message": "Coroa"
+  },
+  "accHeadphones": {
+    "message": "Auscultadores"
+  },
+  "accTophat": {
+    "message": "Cartola"
+  },
+  "stateWalking": {
+    "message": "A passear"
+  },
+  "stateEating": {
+    "message": "A comer"
+  },
+  "statePlaying": {
+    "message": "A brincar"
+  },
+  "stateSleeping": {
+    "message": "A dormir"
+  },
+  "stateHiding": {
+    "message": "Escondido"
+  },
+  "stateRaging": {
+    "message": "Agitado"
+  },
+  "stateSulking": {
+    "message": "Amuado"
+  },
+  "stateMimic": {
+    "message": "Camuflado"
+  },
+  "moodCalm": {
+    "message": "Calmo"
+  },
+  "moodPlayful": {
+    "message": "Brincalhão"
+  },
+  "moodLazy": {
+    "message": "Sonolento"
+  },
+  "moodSuspicious": {
+    "message": "Desconfiado"
+  },
+  "moodSulking": {
+    "message": "Amuado"
+  },
+  "moodExcited": {
+    "message": "Entusiasmado"
+  },
+  "domButton": {
+    "message": "botões"
+  },
+  "domIcon": {
+    "message": "ícones"
+  },
+  "domImage": {
+    "message": "imagens"
+  },
+  "domVideo": {
+    "message": "vídeos"
+  },
+  "domHeading": {
+    "message": "títulos"
+  },
+  "domModal": {
+    "message": "janelas"
+  },
+  "domCode": {
+    "message": "código"
+  },
+  "callHereBtn": {
+    "message": "Chamar aqui"
+  },
+  "visionToggleLabel": {
+    "message": "Mostrar vetor de visão"
+  },
+  "controlsHint": {
+    "message": "Alt + Clique — dar comida · Clique na cabeça — assustar"
+  },
+  "resetMemoryBtn": {
+    "message": "Repor memória"
+  },
+  "resetMemoryConfirm": {
+    "message": "Clique novamente para confirmar"
+  }
+}

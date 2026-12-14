@@ -1,0 +1,154 @@
+{
+  "extName": {
+    "message": "Octopet: 로컬 AI 친구"
+  },
+  "extShortName": {
+    "message": "Octopet"
+  },
+  "extDescription": {
+    "message": "브라우저 내 로컬 ONNX 신경망으로 동작하며 웹페이지 위에서 함께 노는 문어 AI 친구입니다."
+  },
+  "siteToggleTitle": {
+    "message": "이 사이트에 표시"
+  },
+  "tabNotActive": {
+    "message": "비활성"
+  },
+  "tabThisTab": {
+    "message": "현재 탭에 있음"
+  },
+  "tabOtherTab": {
+    "message": "탭 #$1",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "trustLabel": {
+    "message": "신뢰도"
+  },
+  "moodLabel": {
+    "message": "기분"
+  },
+  "likesPrefix": {
+    "message": "좋아함"
+  },
+  "fearsPrefix": {
+    "message": "무서워함"
+  },
+  "topicsLabel": {
+    "message": "배운 주제"
+  },
+  "personalityLabel": {
+    "message": "성격"
+  },
+  "accessoryLabel": {
+    "message": "액세서리"
+  },
+  "presetBalanced": {
+    "message": "기본"
+  },
+  "presetKlepto": {
+    "message": "수집가"
+  },
+  "presetGremlin": {
+    "message": "장난꾸러기"
+  },
+  "presetShy": {
+    "message": "부끄럼"
+  },
+  "accNone": {
+    "message": "없음"
+  },
+  "accGlasses": {
+    "message": "안경"
+  },
+  "accCrown": {
+    "message": "왕관"
+  },
+  "accHeadphones": {
+    "message": "헤드셋"
+  },
+  "accTophat": {
+    "message": "실크햇"
+  },
+  "stateWalking": {
+    "message": "산책 중"
+  },
+  "stateEating": {
+    "message": "먹는 중"
+  },
+  "statePlaying": {
+    "message": "노는 중"
+  },
+  "stateSleeping": {
+    "message": "자는 중"
+  },
+  "stateHiding": {
+    "message": "숨는 중"
+  },
+  "stateRaging": {
+    "message": "신남"
+  },
+  "stateSulking": {
+    "message": "삐짐"
+  },
+  "stateMimic": {
+    "message": "위장 중"
+  },
+  "moodCalm": {
+    "message": "평온"
+  },
+  "moodPlayful": {
+    "message": "장난스러움"
+  },
+  "moodLazy": {
+    "message": "나른함"
+  },
+  "moodSuspicious": {
+    "message": "의심스러움"
+  },
+  "moodSulking": {
+    "message": "토라짐"
+  },
+  "moodExcited": {
+    "message": "들뜸"
+  },
+  "domButton": {
+    "message": "버튼"
+  },
+  "domIcon": {
+    "message": "아이콘"
+  },
+  "domImage": {
+    "message": "이미지"
+  },
+  "domVideo": {
+    "message": "동영상"
+  },
+  "domHeading": {
+    "message": "제목"
+  },
+  "domModal": {
+    "message": "모달"
+  },
+  "domCode": {
+    "message": "코드"
+  },
+  "callHereBtn": {
+    "message": "여기로 부르기"
+  },
+  "visionToggleLabel": {
+    "message": "시선 벡터 표시"
+  },
+  "controlsHint": {
+    "message": "Alt + 클릭 — 먹이 주기 · 머리 클릭 — 놀라게 하기"
+  },
+  "resetMemoryBtn": {
+    "message": "기억 초기화"
+  },
+  "resetMemoryConfirm": {
+    "message": "다시 클릭하여 초기화"
+  }
+}

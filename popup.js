@@ -1,12 +1,32 @@
-// popup.js — Status display, character card, presets, accessories & site toggles
+// popup.js — Localized compact UI, symmetric grids, trust bar, and 2-click reset
+
+function t(key, substitutions) {
+  if (typeof chrome !== 'undefined' && chrome.i18n && chrome.i18n.getMessage) {
+    const msg = chrome.i18n.getMessage(key, substitutions);
+    if (msg) return msg;
+  }
+  return key;
+}
+
+function applyStaticI18n() {
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    const translated = t(key);
+    if (translated && translated !== key) {
+      el.textContent = translated;
+    }
+  });
+  const switchLabel = document.getElementById('site-switch-label');
+  if (switchLabel) {
+    switchLabel.title = t('siteToggleTitle');
+  }
+}
 
 const stateBadge = document.getElementById('state-badge');
+const moodInfo = document.getElementById('mood-info');
 const tabInfo = document.getElementById('tab-info');
 const trustInfo = document.getElementById('trust-info');
-const conceptsInfo = document.getElementById('concepts-info');
-const combosInfo = document.getElementById('combos-info');
-const moodInfo = document.getElementById('mood-info');
-const phaseInfo = document.getElementById('phase-info');
+const trustBar = document.getElementById('trust-bar');
 const affinitiesChips = document.getElementById('affinities-chips');
 const vocabChips = document.getElementById('vocab-chips');
 const presetGroup = document.getElementById('preset-group');
@@ -15,52 +35,68 @@ const callBtn = document.getElementById('call-btn');
 const resetBtn = document.getElementById('reset-btn');
 const siteToggle = document.getElementById('site-toggle');
 const visionToggle = document.getElementById('vision-toggle');
-const debugLogRow = document.getElementById('debug-log-row');
-const debugLogToggle = document.getElementById('debug-log-toggle');
 
-const STATE_LABELS = {
-  'гуляет': 'Гуляет',
-  'ест': 'Ест',
-  'играет': 'Играет',
-  'спит': 'Спит',
-  'прячется': 'Прячется',
-  'бесится': 'Бесится',
-  'обиделся': 'Обиделся',
-  'мимикрия': 'Маскируется'
+const STATE_KEY_MAP = {
+  'гуляет': 'stateWalking',
+  'ест': 'stateEating',
+  'играет': 'statePlaying',
+  'спит': 'stateSleeping',
+  'прячется': 'stateHiding',
+  'бесится': 'stateRaging',
+  'обиделся': 'stateSulking',
+  'мимикрия': 'stateMimic',
 };
 
-const DOM_TYPE_RU = {
-  button: 'кнопки',
-  icon: 'иконки',
-  image: 'картинки',
-  video: 'видео',
-  heading: 'заголовки',
-  modal: 'окна',
-  code: 'код'
+const MOOD_KEY_MAP = {
+  'спокойное': 'moodCalm',
+  'игривое': 'moodPlayful',
+  'ленивое': 'moodLazy',
+  'подозрительное': 'moodSuspicious',
+  'обиженное': 'moodSulking',
+  'воодушевлённое': 'moodExcited',
+  calm: 'moodCalm',
+  playful: 'moodPlayful',
+  lazy: 'moodLazy',
+  suspicious: 'moodSuspicious',
+  sulking: 'moodSulking',
+  excited: 'moodExcited',
+};
+
+const DOM_KEY_MAP = {
+  button: 'domButton',
+  icon: 'domIcon',
+  image: 'domImage',
+  video: 'domVideo',
+  heading: 'domHeading',
+  modal: 'domModal',
+  code: 'domCode',
 };
 
 const PRESET_OPTIONS = [
-  { id: 'balanced', label: 'Базовый', tier: 'free' },
-  { id: 'klepto', label: 'Клептоман', tier: 'free' },
-  { id: 'gremlin', label: 'Гремлин', tier: 'free' },
-  { id: 'shy', label: 'Тихоня', tier: 'free' }
+  { id: 'balanced', key: 'presetBalanced' },
+  { id: 'klepto', key: 'presetKlepto' },
+  { id: 'gremlin', key: 'presetGremlin' },
+  { id: 'shy', key: 'presetShy' },
 ];
 
 const ACCESSORY_OPTIONS = [
-  { id: 'none', icon: '✕', label: 'Нет', tier: 'free' },
-  { id: 'glasses', icon: '👓', label: 'Очки', tier: 'free' },
-  { id: 'crown', icon: '👑', label: 'Корона', tier: 'free' },
-  { id: 'headphones', icon: '🎧', label: 'Наушники', tier: 'free' },
-  { id: 'tophat', icon: '🎩', label: 'Цилиндр', tier: 'free' }
+  { id: 'none', icon: '✕', key: 'accNone' },
+  { id: 'glasses', icon: '👓', key: 'accGlasses' },
+  { id: 'crown', icon: '👑', key: 'accCrown' },
+  { id: 'headphones', icon: '🎧', key: 'accHeadphones' },
+  { id: 'tophat', icon: '🎩', key: 'accTophat' },
 ];
 
 let currentPresetId = 'balanced';
 let currentAccessoryId = 'none';
+let resetConfirmTimer = null;
+let resetConfirmPending = false;
 
 function makeChip(text, className) {
   const el = document.createElement('span');
   el.className = `chip ${className}`;
   el.textContent = text;
+  el.title = text;
   return el;
 }
 
@@ -70,7 +106,9 @@ function renderCustomizationButtons() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `pill-btn${p.id === currentPresetId ? ' active' : ''}`;
-    btn.textContent = p.label;
+    const label = t(p.key);
+    btn.textContent = label;
+    btn.title = label;
     btn.addEventListener('click', () => {
       currentPresetId = p.id;
       renderCustomizationButtons();
@@ -87,7 +125,10 @@ function renderCustomizationButtons() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `pill-btn${a.id === currentAccessoryId ? ' active' : ''}`;
-    btn.textContent = a.id === 'none' ? a.label : `${a.icon} ${a.label}`;
+    const label = t(a.key);
+    const fullText = a.id === 'none' ? label : `${a.icon} ${label}`;
+    btn.textContent = fullText;
+    btn.title = fullText;
     btn.addEventListener('click', () => {
       currentAccessoryId = a.id;
       renderCustomizationButtons();
@@ -104,15 +145,21 @@ function renderStatus(data) {
   if (!data || !data.pet) return;
   const { pet, currentTab, isSiteDisabled, character } = data;
 
-  stateBadge.textContent = STATE_LABELS[pet.state] || pet.state;
-  trustInfo.textContent = `${Math.round(pet.trust * 100)}%`;
+  const stateKey = STATE_KEY_MAP[pet.state];
+  stateBadge.textContent = stateKey ? t(stateKey) : pet.state;
+
+  const trustPct = Math.max(0, Math.min(100, Math.round(pet.trust * 100)));
+  trustInfo.textContent = `${trustPct}%`;
+  if (trustBar) {
+    trustBar.style.width = `${trustPct}%`;
+  }
 
   if (pet.tabId === null) {
-    tabInfo.textContent = 'Не активен';
+    tabInfo.textContent = t('tabNotActive');
   } else if (currentTab && pet.tabId === currentTab.id) {
-    tabInfo.textContent = 'На этой вкладке';
+    tabInfo.textContent = t('tabThisTab');
   } else {
-    tabInfo.textContent = `Вкладка #${pet.tabIndex + 1}`;
+    tabInfo.textContent = t('tabOtherTab', [String((pet.tabIndex || 0) + 1)]);
   }
 
   const supported = Boolean(currentTab && currentTab.host);
@@ -124,19 +171,22 @@ function renderStatus(data) {
   }
 
   if (character) {
-    conceptsInfo.textContent = String(character.conceptsCount ?? 0);
-    combosInfo.textContent = String(character.combosCount ?? 0);
-    moodInfo.textContent = character.mood || 'спокойное';
-    phaseInfo.textContent = character.phase || 'Свободный поиск';
+    const moodRaw = character.mood || 'спокойное';
+    const moodKey = MOOD_KEY_MAP[moodRaw];
+    moodInfo.textContent = moodKey ? t(moodKey) : moodRaw;
 
     affinitiesChips.textContent = '';
     if (Array.isArray(character.likes) && character.likes.length > 0) {
-      const names = character.likes.map((l) => DOM_TYPE_RU[l.domType] || l.domType).join(', ');
-      affinitiesChips.appendChild(makeChip(`Любит: ${names}`, 'chip-like'));
+      const names = character.likes
+        .map((l) => (DOM_KEY_MAP[l.domType] ? t(DOM_KEY_MAP[l.domType]) : l.domType))
+        .join(', ');
+      affinitiesChips.appendChild(makeChip(`${t('likesPrefix')}: ${names}`, 'chip-like'));
     }
     if (Array.isArray(character.fears) && character.fears.length > 0) {
-      const names = character.fears.map((f) => DOM_TYPE_RU[f.domType] || f.domType).join(', ');
-      affinitiesChips.appendChild(makeChip(`Опасается: ${names}`, 'chip-fear'));
+      const names = character.fears
+        .map((f) => (DOM_KEY_MAP[f.domType] ? t(DOM_KEY_MAP[f.domType]) : f.domType))
+        .join(', ');
+      affinitiesChips.appendChild(makeChip(`${t('fearsPrefix')}: ${names}`, 'chip-fear'));
     }
 
     vocabChips.textContent = '';
@@ -165,7 +215,26 @@ callBtn.addEventListener('click', () => {
   });
 });
 
+// Two-click confirmation for memory reset
+function clearResetConfirm() {
+  resetConfirmPending = false;
+  if (resetConfirmTimer) {
+    clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = null;
+  }
+  resetBtn.classList.remove('confirming');
+  resetBtn.textContent = t('resetMemoryBtn');
+}
+
 resetBtn.addEventListener('click', () => {
+  if (!resetConfirmPending) {
+    resetConfirmPending = true;
+    resetBtn.classList.add('confirming');
+    resetBtn.textContent = t('resetMemoryConfirm');
+    resetConfirmTimer = setTimeout(clearResetConfirm, 3500);
+    return;
+  }
+  clearResetConfirm();
   chrome.runtime.sendMessage({ type: 'RESET_MEMORY' }, () => {
     refresh();
   });
@@ -183,20 +252,6 @@ visionToggle.addEventListener('change', () => {
   });
 });
 
-const isDevBuild = Boolean(window.PetDebugLog && window.PetDebugLog.DEV_BUILD);
-if (debugLogRow && debugLogToggle) {
-  if (!isDevBuild) {
-    debugLogRow.style.display = 'none';
-  } else {
-    chrome.storage.local.get(['debugLogEnabled'], (res) => {
-      if (chrome.runtime.lastError) return;
-      debugLogToggle.checked = Boolean(res && res.debugLogEnabled);
-    });
-    debugLogToggle.addEventListener('change', () => {
-      chrome.storage.local.set({ debugLogEnabled: debugLogToggle.checked });
-    });
-  }
-}
-
+applyStaticI18n();
 renderCustomizationButtons();
 refresh();

@@ -1,0 +1,154 @@
+{
+  "extName": {
+    "message": "Octopet: Local AI Friend"
+  },
+  "extShortName": {
+    "message": "Octopet"
+  },
+  "extDescription": {
+    "message": "A local AI octopus companion powered by an in-browser ONNX neural network that lives and interacts across your web pages."
+  },
+  "siteToggleTitle": {
+    "message": "Show on this site"
+  },
+  "tabNotActive": {
+    "message": "Inactive"
+  },
+  "tabThisTab": {
+    "message": "On this tab"
+  },
+  "tabOtherTab": {
+    "message": "Tab #$1",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "trustLabel": {
+    "message": "Trust"
+  },
+  "moodLabel": {
+    "message": "Mood"
+  },
+  "likesPrefix": {
+    "message": "Likes"
+  },
+  "fearsPrefix": {
+    "message": "Fears"
+  },
+  "topicsLabel": {
+    "message": "Topics"
+  },
+  "personalityLabel": {
+    "message": "Personality"
+  },
+  "accessoryLabel": {
+    "message": "Accessory"
+  },
+  "presetBalanced": {
+    "message": "Balanced"
+  },
+  "presetKlepto": {
+    "message": "Collector"
+  },
+  "presetGremlin": {
+    "message": "Mischief"
+  },
+  "presetShy": {
+    "message": "Shy"
+  },
+  "accNone": {
+    "message": "None"
+  },
+  "accGlasses": {
+    "message": "Glasses"
+  },
+  "accCrown": {
+    "message": "Crown"
+  },
+  "accHeadphones": {
+    "message": "Headset"
+  },
+  "accTophat": {
+    "message": "Top Hat"
+  },
+  "stateWalking": {
+    "message": "Roaming"
+  },
+  "stateEating": {
+    "message": "Eating"
+  },
+  "statePlaying": {
+    "message": "Playing"
+  },
+  "stateSleeping": {
+    "message": "Sleeping"
+  },
+  "stateHiding": {
+    "message": "Hiding"
+  },
+  "stateRaging": {
+    "message": "Zoomies"
+  },
+  "stateSulking": {
+    "message": "Sulking"
+  },
+  "stateMimic": {
+    "message": "Camouflage"
+  },
+  "moodCalm": {
+    "message": "Calm"
+  },
+  "moodPlayful": {
+    "message": "Playful"
+  },
+  "moodLazy": {
+    "message": "Sleepy"
+  },
+  "moodSuspicious": {
+    "message": "Suspicious"
+  },
+  "moodSulking": {
+    "message": "Sulking"
+  },
+  "moodExcited": {
+    "message": "Excited"
+  },
+  "domButton": {
+    "message": "buttons"
+  },
+  "domIcon": {
+    "message": "icons"
+  },
+  "domImage": {
+    "message": "images"
+  },
+  "domVideo": {
+    "message": "videos"
+  },
+  "domHeading": {
+    "message": "headings"
+  },
+  "domModal": {
+    "message": "modals"
+  },
+  "domCode": {
+    "message": "code"
+  },
+  "callHereBtn": {
+    "message": "Call Here"
+  },
+  "visionToggleLabel": {
+    "message": "Show vision vector"
+  },
+  "controlsHint": {
+    "message": "Alt + Click — drop food · Click head — startle"
+  },
+  "resetMemoryBtn": {
+    "message": "Reset memory"
+  },
+  "resetMemoryConfirm": {
+    "message": "Click again to confirm reset"
+  }
+}

@@ -4,7 +4,7 @@
   const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : self);
   if (root.PetDebugLog) return;
 
-  const DEV_BUILD = true;
+  const DEV_BUILD = false;
   const DEFAULT_CHANNELS = ['onnx', 'target', 'tabs', 'lair', 'state', 'vocab'];
   const MAX_ENTRIES = 300;
 
