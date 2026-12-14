@@ -235,6 +235,17 @@
       worldActions.flushMemory(false, isActive);
     }
 
+    if (window.PetObjects && worldActions && Array.isArray(worldActions.trophies)) {
+      window.PetObjects.step(worldActions.trophies, dt, brain.W, brain.H);
+      for (const o of worldActions.trophies) {
+        if (o.held) continue;
+        if (Math.hypot(o.x - brain.head.x, o.y - brain.head.y) < 40 * brain.S) {
+          o.vx = brain.head.vx * 4 + (o.x - brain.head.x) * 3;
+          o.vy = -200;
+        }
+      }
+    }
+
     body.draw(now / 1000, mouse, {
       enabled: showVision,
       targets: sensorSnapshot.targets,
