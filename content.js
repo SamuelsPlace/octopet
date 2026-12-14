@@ -437,6 +437,10 @@
     // Two-phase action execution: wait until octopus reaches target (< 90 * S)
     if (pendingDecision) {
       if (now >= pendingDecision.expiresAt) {
+        if (onnxBrain && pendingDecision.target) {
+          onnxBrain.markTargetCooldown(pendingDecision.target.el, now);
+        }
+        brain.activeTarget = null;
         pendingDecision = null;
       } else {
         const tgt = pendingDecision.target;

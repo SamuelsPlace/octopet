@@ -419,9 +419,12 @@ class PetWorldActions {
 
     const home = brain.getHomeZone();
     if (action === 'hide') {
-      brain.setActiveTarget(home.x, home.y, 2500);
+      brain.setActiveTarget(home.x, home.y, 2000);
+    } else if (action === 'observe') {
+      brain.setActiveTarget(target.center.x, target.center.y, 1600);
     } else {
-      brain.setActiveTarget(target.center.x, target.center.y, 2500);
+      // Release target lock after completing physical action so pet naturally explores next
+      brain.activeTarget = null;
     }
 
     let executed = true;

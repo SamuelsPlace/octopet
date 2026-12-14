@@ -66,6 +66,13 @@
       const chaseObj = trophies.find((o) => o.alive && !o.held) || null;
       const giftObj = trophies.find((o) => !o.held) || null;
       const targets = sensorSnapshot && Array.isArray(sensorSnapshot.targets) ? sensorSnapshot.targets : [];
+
+      // If no trophies exist yet, let ONNX/memory explore the page most of the time instead of alternating look/rest
+      if (!rollObj && !chaseObj && !giftObj && this.choiceCounter % 4 !== 0) {
+        this.yieldToOnnxUntil = now + 4500;
+        return;
+      }
+
       const lookTarget = targets.length > 0 ? targets[Math.floor(Math.random() * targets.length)] : null;
 
       const cursorValid = mouse && mouse.x > -900 &&
@@ -103,7 +110,9 @@
         }
       }
 
-      const duration = 5000 + Math.random() * 10000; // 5–15 seconds
+      const duration = (chosen === 'rest' || chosen === 'look')
+        ? (3500 + Math.random() * 3500)
+        : (5000 + Math.random() * 7000);
       this.history.push({ name: chosen, ts: now });
       this.lastTwo.push(chosen);
       if (this.lastTwo.length > 2) this.lastTwo.shift();
@@ -133,6 +142,10 @@
         cur.targetObj = obj;
         brain.setActiveTarget(obj.x, obj.y, 600);
         brain.spot = { x: obj.x, y: obj.y };
+        if (Math.hypot(obj.x - brain.head.x, obj.y - brain.head.y) < 55 * brain.S) {
+          obj.vx = (obj.x >= brain.head.x ? 1 : -1) * (160 + Math.random() * 120);
+          obj.vy = -180;
+        }
       } else if (cur.name === 'chase') {
         const obj = cur.targetObj && list.includes(cur.targetObj) ? cur.targetObj : list.find((o) => o.alive && !o.held);
         if (!obj) { this.cancel(); return; }

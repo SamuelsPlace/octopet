@@ -12,7 +12,16 @@
   class OnnxPetBrain {
     constructor() {
       this.lastAction = null;
+      this.lastTwoActions = [];
+      this.recentActionTimes = []; // { action, ts }
+      this.targetCooldowns = new WeakMap();
       this.lastDecisionInfo = null;
+    }
+
+    markTargetCooldown(el, now = performance.now()) {
+      if (el && typeof el === 'object') {
+        this.targetCooldowns.set(el, now + 8000);
+      }
     }
 
     async init() {
@@ -23,12 +32,19 @@
       const rules = getRules();
       let bestOverall = null;
 
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      this.recentActionTimes = this.recentActionTimes.filter((r) => now - r.ts < 600000);
+
       for (let i = 0; i < targets.length; i++) {
         const t = targets[i];
         const info = perTargetOutcomes[i];
         if (!info) continue;
 
         const features17 = (t.features || []).slice(0, 17);
+        const fFull = t.features || [];
+        const cooledDown = t.el && (this.targetCooldowns.get(t.el) || 0) > now;
+        const targetPenalty = cooledDown ? -0.75 : 0;
+
         let bestTargetScore = -Infinity;
         let bestTargetAction = 'observe';
         let bestPredicted = [0, 0, 0, 0, 0];
@@ -36,14 +52,25 @@
         for (let a = 0; a < ACTIONS.length; a++) {
           const actionName = ACTIONS[a];
           if (actionName === 'consume' && (brain.hunger ?? 0.4) < 0.3) continue;
+          if ((actionName === 'drag' || actionName === 'stack') && (fFull[14] > 0.5 || !t.el)) continue;
+          if (actionName === 'prank' && !(fFull[17] > 0.45)) continue;
+
           const predicted5 = info.outcomes8[a] || [0, 0, 0, 0, 0];
           const { adjusted, noveltyBonus } = rules
             ? rules.adjustOutcomeWithMemory(features17, actionName, predicted5, memoryBuffer)
             : { adjusted: predicted5, noveltyBonus: 0 };
 
-          const score = rules
+          let score = rules
             ? rules.scoreOutcome(adjusted, noveltyBonus, brain, actionName === this.lastAction)
             : (adjusted[0] + adjusted[1] + adjusted[2] - 1.5 * adjusted[3] + 0.25 * adjusted[4]);
+
+          // Anti-looping: discourage 2 identical actions in a row & scale by 10m frequency
+          if (this.lastTwoActions.length >= 2 && this.lastTwoActions[0] === actionName && this.lastTwoActions[1] === actionName) {
+            score -= 0.6;
+          }
+          const recentSame = this.recentActionTimes.filter((r) => r.action === actionName).length;
+          score -= Math.min(0.35, recentSame * 0.03);
+          score += targetPenalty;
 
           if (score > bestTargetScore) {
             bestTargetScore = score;
@@ -70,10 +97,15 @@
 
       if (bestOverall) {
         this.lastAction = bestOverall.action;
+        this.lastTwoActions.push(bestOverall.action);
+        if (this.lastTwoActions.length > 2) this.lastTwoActions.shift();
+        this.recentActionTimes.push({ action: bestOverall.action, ts: now });
+        this.markTargetCooldown(bestOverall.target && bestOverall.target.el, now);
+        const tag = bestOverall.target && bestOverall.target.el ? (bestOverall.target.el.tagName || '').toLowerCase() : '';
         this.lastDecisionInfo = {
           source,
           reason,
-          concept: bestOverall.concept,
+          concept: tag ? `${bestOverall.concept} (${tag})` : bestOverall.concept,
           action: bestOverall.action,
           score: bestOverall.score
         };
