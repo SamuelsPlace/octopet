@@ -14,48 +14,64 @@
     </nav>
 
     <article class="doc-card">
-      <h1>Privacy Policy — Octopet: Local AI Friend</h1>
-      <div class="doc-meta">Effective Date: December 15, 2026</div>
+      <h1>Privacy Policy for Octopet: Local AI Friend</h1>
+      <div class="doc-meta">Effective Date: December 14, 2026</div>
 
       <p>
-        <strong>Octopet: Local AI Friend</strong> is built with user privacy as a foundational requirement.
+        <strong>Octopet: Local AI Friend</strong> ("Octopet", "the Extension") is a browser companion powered by a local neural network. Your privacy is central to how Octopet is built: the extension operates locally on your device without external servers, cloud AI APIs, or user tracking.
       </p>
 
-      <h2>1. No Data Collection</h2>
+      <h2>1. Data Collection and Transmission</h2>
       <p>
-        Octopet: Local AI Friend does <strong>not</strong> collect, store on remote servers, sell, or transmit any personal data,
-        browsing history, page contents, keystrokes, or analytics/telemetry.
+        Octopet does <strong>not</strong> collect, transmit, share, or sell any personal information, browsing history, keystrokes, cookies, authentication credentials, or analytics/telemetry data. All computation happens inside your browser.
       </p>
 
-      <h2>2. 100% Local AI Processing</h2>
+      <h2>2. Local AI Processing (ONNX Runtime)</h2>
+      <p>
+        Octopet uses a bundled ONNX model (<code>pet_brain_v3.onnx</code>) and a local WebAssembly runtime to drive the pet's behavior.
+      </p>
       <ul>
         <li>
-          The ONNX neural network (<code>models/pet_brain_v3.onnx</code> via ONNX Runtime Web) runs exclusively locally inside your browser.
+          <strong>In-Memory Page Analysis:</strong> To let the pet navigate around page elements, hide behind blocks, or react to your cursor, Octopet reads basic layout geometry and general element types (such as buttons, images, or text containers) within the active tab.
         </li>
         <li>
-          Page element geometry and types (e.g., buttons, headings, images) are read strictly in memory on the active tab to calculate pet behavior and are never sent anywhere.
+          <strong>No Persistence or Upload:</strong> This layout information is processed transiently in your browser's local memory (RAM) for real-time animation and behavior decisions. It is not logged, saved to disk, or sent over the network.
         </li>
       </ul>
 
-      <h2>3. Local Browser Storage</h2>
+      <h2>3. Local Browser Storage (<code>chrome.storage</code>)</h2>
       <p>
-        The extension uses Chrome's built-in <code>chrome.storage.local</code> and <code>chrome.storage.session</code> APIs solely to store settings on your own device:
+        Octopet uses Chrome's built-in <code>chrome.storage.local</code> API solely to remember your preferences on your own device:
       </p>
       <ul>
-        <li>Selected personality preset, accessory, and vision vector toggle.</li>
-        <li>List of websites where you chose to disable the pet.</li>
-        <li>Local pet memory (element affinities and learned topics), which can be cleared anytime from the popup.</li>
+        <li>Selected pet temperament/character and visual accessory;</li>
+        <li>Vision vector (X-Ray) display toggle;</li>
+        <li>List of websites where you chose to pause or disable Octopet;</li>
+        <li>Local pet state and learned element preferences.</li>
       </ul>
-
-      <h2>4. Extension Permissions</h2>
       <p>
-        Access to tabs and page scripting (<code>tabs</code>, <code>scripting</code>, <code>host_permissions</code>) is used exclusively to render the octopus companion on web pages you visit, analyze local layout geometry in memory, and allow the pet to move between open tabs. <code>offscreen</code> hosts the local WebAssembly ONNX session, and <code>storage</code> / <code>alarms</code> persist local preferences and manage idle timers.
+        You can erase the pet's learned memory at any time using the reset option in the extension popup, or remove all stored data by uninstalling the extension.
       </p>
 
-      <h2>5. Contact &amp; Updates</h2>
+      <h2>4. Third-Party Services and External Requests</h2>
       <p>
-        If you have questions as a user or Chrome Web Store reviewer, please open an issue in the GitHub repository:
-        <a href="https://github.com/SamuelsPlace/octopet/issues">github.com/SamuelsPlace/octopet/issues</a>.
+        Octopet does not include third-party analytics SDKs, advertising networks, external CDNs, or remote code execution. All scripts, styles, WebAssembly binaries, and model weights are packaged locally inside the extension archive.
+      </p>
+
+      <h2>5. Browser Permissions</h2>
+      <ul>
+        <li>
+          <strong>Site Access (<code>&lt;all_urls&gt;</code>):</strong> Required solely to render the pet overlay on web pages you visit (except domains you disable) and to read local element positions so the pet can interact with the page layout.
+        </li>
+        <li>
+          <strong><code>storage</code>:</strong> Required to save your settings, per-site disable list, and the pet's local state across browser sessions.
+        </li>
+      </ul>
+
+      <h2>6. Updates and Contact</h2>
+      <p>
+        If this Privacy Policy is updated in future versions of Octopet, the revised version and effective date will be published in this repository. For questions or privacy inquiries, please open an issue on GitHub:
+        <a href="https://github.com/TellHey/octopet/issues">https://github.com/TellHey/octopet/issues</a>
       </p>
     </article>
 
@@ -64,7 +80,7 @@
       <div class="footer-links">
         <a href="./index.html">Home</a>
         <a href="https://github.com/SamuelsPlace/octopet">GitHub</a>
-        <a href="https://github.com/SamuelsPlace/octopet/issues">Contact / Issues</a>
+        <a href="https://github.com/TellHey/octopet/issues">Contact / Issues</a>
       </div>
     </footer>
   </main>
