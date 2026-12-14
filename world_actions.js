@@ -279,9 +279,9 @@ class PetWorldActions {
     const el = target.el;
     const f = target.features || [];
     const rot = ((Math.random() * 30 - 15) * Math.PI) / 180;
-    const resolvedConcept = (concept && concept !== 'mystery')
-      ? concept
-      : (target.archetype || 'nut');
+    const resolvedConcept = target.mediaType === 'icon'
+      ? 'berry'
+      : ((concept && concept !== 'mystery') ? concept : (target.archetype || 'nut'));
 
     const regrowMs = 120000 + Math.random() * 180000; // 2–5 minutes
     const regrowAt = now + regrowMs;
@@ -443,6 +443,7 @@ class PetWorldActions {
         break;
 
       case 'consume':
+        if (target.mediaType === 'video') { executed = false; break; }
         brain.spot = { x: target.center.x, y: target.center.y };
         brain.hunger = Math.max(0, brain.hunger - 0.12);
         brain.moisture = Math.min(1, brain.moisture + 0.15);
@@ -475,6 +476,7 @@ class PetWorldActions {
       }
 
       case 'drag':
+        if (target.mediaType === 'video') { executed = false; break; }
         this.lastDragTime = now;
         if (el && this.applyStolenMask(el)) {
           this.trophies.push(this.createTrophyVisual(target, brain, concept, false, now));
@@ -488,6 +490,7 @@ class PetWorldActions {
         break;
 
       case 'stack':
+        if (target.mediaType === 'video') { executed = false; break; }
         if (el && this.applyStolenMask(el)) {
           this.trophies.push(this.createTrophyVisual(target, brain, concept, true, now));
           if (this.trophies.length > 8) {

@@ -66,6 +66,24 @@
       const chaseObj = trophies.find((o) => o.alive && !o.held) || null;
       const giftObj = trophies.find((o) => !o.held) || null;
       const targets = sensorSnapshot && Array.isArray(sensorSnapshot.targets) ? sensorSnapshot.targets : [];
+      const playingVideo = (sensorSnapshot && sensorSnapshot.playingVideo) ||
+        targets.find((t) => t.mediaType === 'video' && t.features && t.features[13] > 0.5) || null;
+
+      // If a video is playing, sit near its bottom corner and watch ('look')
+      if (playingVideo) {
+        const duration = 6000 + Math.random() * 6000;
+        this.history.push({ name: 'look', ts: now });
+        this.lastTwo.push('look');
+        if (this.lastTwo.length > 2) this.lastTwo.shift();
+        this.current = {
+          name: 'look',
+          until: now + duration,
+          targetObj: null,
+          lookTarget: playingVideo,
+          carried: null
+        };
+        return;
+      }
 
       // If no trophies exist yet, let ONNX/memory explore the page most of the time instead of alternating look/rest
       if (!rollObj && !chaseObj && !giftObj && this.choiceCounter % 4 !== 0) {
@@ -183,10 +201,33 @@
       } else if (cur.name === 'look') {
         const tgt = cur.lookTarget;
         if (!tgt || !tgt.rect) { this.cancel(); return; }
-        const lx = tgt.rect.left + tgt.rect.width / 2;
-        const ly = Math.max(40 * brain.S, tgt.rect.top - 22 * brain.S);
-        brain.setActiveTarget(lx, ly, 600);
-        brain.spot = { x: lx, y: ly };
+        if (tgt.mediaType === 'video') {
+          if (tgt.el && (tgt.el.paused || tgt.el.ended)) {
+            this.cancel();
+            return;
+          }
+          const liveRect = tgt.el && tgt.el.isConnected ? tgt.el.getBoundingClientRect() : tgt.rect;
+          const margin = 46 * brain.S;
+          // Sit outside the bottom corner of the video player without overlapping it
+          let lx = liveRect.right + margin;
+          if (lx > brain.W - 36 * brain.S) {
+            lx = liveRect.left - margin;
+          }
+          if (lx < 36 * brain.S) {
+            lx = Math.min(brain.W - 36 * brain.S, Math.max(36 * brain.S, liveRect.left + liveRect.width - margin));
+          }
+          let ly = liveRect.bottom + 12 * brain.S;
+          if (ly > brain.H - 42 * brain.S) {
+            ly = Math.max(42 * brain.S, liveRect.bottom - 18 * brain.S);
+          }
+          brain.spot = { x: lx, y: ly };
+          brain.activeTarget = null;
+        } else {
+          const lx = tgt.rect.left + tgt.rect.width / 2;
+          const ly = Math.max(40 * brain.S, tgt.rect.top - 22 * brain.S);
+          brain.setActiveTarget(lx, ly, 600);
+          brain.spot = { x: lx, y: ly };
+        }
       } else if (cur.name === 'rest') {
         const home = brain.getHomeZone();
         brain.setActiveTarget(home.x, home.y, 600);

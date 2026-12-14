@@ -231,10 +231,29 @@ class PetSensors {
     }
   }
 
-  classifySimpleArchetype(el, features) {
+  detectMediaType(el, tag, rect) {
+    if (!el) return 'none';
+    if (tag === 'VIDEO' || (el.querySelector && el.querySelector('video'))) {
+      return 'video';
+    }
+    const imgEl = tag === 'IMG' ? el : (el.querySelector ? el.querySelector('img') : null);
+    if (imgEl) {
+      const src = ((imgEl.currentSrc || imgEl.src || '').split('?')[0] || '').toLowerCase();
+      if (src.endsWith('.gif')) return 'gif';
+      if (Math.max(rect.width, rect.height) < 48) return 'icon';
+      return 'image';
+    }
+    if (tag === 'SVG') {
+      return Math.max(rect.width, rect.height) < 48 ? 'icon' : 'image';
+    }
+    return 'none';
+  }
+
+  classifySimpleArchetype(el, features, mediaType = 'none') {
     const tag = (el.tagName || '').toUpperCase();
     if (features[12] > 0.5) return features[13] > 0.5 ? 'screen_hot' : 'screen';
     if (features[14] > 0.5) return 'input';
+    if (mediaType === 'icon') return 'berry';
     if (tag === 'IMG' || tag === 'SVG') return 'fruit';
     if (features[4] > 0.7 && features[2] < 0.08) return 'bubble';
     if (tag === 'BUTTON' || el.getAttribute('role') === 'button') return 'nut';
@@ -247,7 +266,7 @@ class PetSensors {
     const inputAvoidZone = this.getInputAvoidZone(now);
     if (this.isDomainBlocked()) {
       this.lastScanMs = performance.now() - t0;
-      return { targets: [], inputAvoidZone };
+      return { targets: [], playingVideo: null, inputAvoidZone };
     }
 
     const W = window.innerWidth;
@@ -265,6 +284,7 @@ class PetSensors {
 
     // Collect all visible elements inside viewport and cone, then sort by distance and take 12 closest
     const inCone = [];
+    let playingVideo = null;
     for (const el of this.visibleSet) {
       if (!el.isConnected) {
         this.visibleSet.delete(el);
@@ -278,6 +298,15 @@ class PetSensors {
         continue;
       }
       if (rect.right < 0 || rect.bottom < 0 || rect.left > W || rect.top > H) continue;
+
+      if (tag === 'VIDEO' && !el.paused && !el.ended && rect.width >= 120 && rect.height >= 80) {
+        playingVideo = {
+          el,
+          rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom },
+          center: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+          mediaType: 'video'
+        };
+      }
 
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
@@ -349,11 +378,13 @@ class PetSensors {
         brain.trust                                               // 24: pet_trust
       ];
 
+      const mediaType = this.detectMediaType(el, tag, rect);
       targets.push({
         el,
         rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
         center: { x: cx, y: cy },
-        archetype: this.classifySimpleArchetype(el, features),
+        mediaType,
+        archetype: this.classifySimpleArchetype(el, features, mediaType),
         temp: isPlaying || caretHeat ? 'hot' : 'cool',
         features
       });
@@ -362,6 +393,7 @@ class PetSensors {
     this.lastScanMs = performance.now() - t0;
     return {
       targets,
+      playingVideo,
       inputAvoidZone,
       scanMs: this.lastScanMs
     };

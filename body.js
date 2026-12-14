@@ -170,15 +170,16 @@ class OctopusBody {
     if (Array.isArray(debugVision.targets)) {
       x.font = '600 11px system-ui, -apple-system, sans-serif';
       for (const item of debugVision.targets) {
-        const { rect, archetype, temp, concept, action } = item;
+        const { rect, archetype, temp, concept, action, mediaType } = item;
         const isHot = temp === 'hot';
         x.strokeStyle = isHot ? 'rgba(249, 115, 22, 0.9)' : 'rgba(250, 204, 21, 0.85)';
         x.lineWidth = isHot ? 1.75 : 1.25;
         x.strokeRect(rect.left, rect.top, rect.width, rect.height);
 
         const baseName = concept || archetype;
+        const mediaPart = mediaType && mediaType !== 'none' ? ` [${mediaType}]` : '';
         const actionPart = action ? ` → ${action}` : '';
-        const label = isHot ? `${baseName}${actionPart} 🔥` : `${baseName}${actionPart}`;
+        const label = isHot ? `${baseName}${mediaPart}${actionPart} 🔥` : `${baseName}${mediaPart}${actionPart}`;
         const tw = x.measureText(label).width + 8;
         const lx = rect.left;
         const ly = Math.max(14, rect.top - 3);

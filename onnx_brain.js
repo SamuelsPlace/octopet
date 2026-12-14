@@ -52,6 +52,7 @@
         for (let a = 0; a < ACTIONS.length; a++) {
           const actionName = ACTIONS[a];
           if (actionName === 'consume' && (brain.hunger ?? 0.4) < 0.3) continue;
+          if (t.mediaType === 'video' && (actionName === 'drag' || actionName === 'stack' || actionName === 'consume')) continue;
           if ((actionName === 'drag' || actionName === 'stack') && (fFull[14] > 0.5 || !t.el)) continue;
           if (actionName === 'prank' && !(fFull[17] > 0.45)) continue;
 

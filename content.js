@@ -459,6 +459,10 @@
     if (brain.state === 'спит' || brain.fear >= 0.2 || dragState) {
       if (activities) activities.cancel();
     } else if (activities && !pendingDecision && !inferInFlight) {
+      if (sensorSnapshot.playingVideo && (!activities.isActive(now) || activities.current.name !== 'look')) {
+        activities.markOnnxTurnDone();
+        activities.cancel();
+      }
       if (sensorSnapshot.targets.length === 0 && activities.shouldYieldToOnnx(now)) {
         activities.markOnnxTurnDone();
       }
