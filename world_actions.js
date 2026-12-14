@@ -264,23 +264,14 @@ class PetWorldActions {
   createTrophyVisual(target, brain, concept, stacked, now) {
     const el = target.el;
     const f = target.features || [];
-    const home = brain.getHomeZone();
-    const idx = this.trophies.length % 8;
-    const angle = Math.PI * (0.15 + (idx / 7) * 0.7);
-    const arcR = (42 + (idx % 2) * 14) * brain.S;
-    const baseX = Math.min(brain.W - 24, Math.max(24, home.x + Math.cos(angle) * arcR - 10 * brain.S));
-    const baseY = Math.min(brain.H - 16, Math.max(24, home.y + 22 * brain.S + Math.sin(angle) * (arcR * 0.45)));
     const rot = ((Math.random() * 30 - 15) * Math.PI) / 180;
 
     const regrowMs = 120000 + Math.random() * 180000; // 2–5 minutes
     const regrowAt = now + regrowMs;
-    let x = baseX;
-    let y = baseY;
-    if (stacked && this.trophies.length > 0) {
-      const prev = this.trophies[this.trophies.length - 1];
-      x = prev.x + (Math.random() * 6 - 3);
-      y = Math.max(20, prev.y - 10);
-    }
+    const x = Math.min(brain.W - 24, Math.max(24, target.center ? target.center.x : brain.head.x));
+    const y = Math.min(brain.H - 24, Math.max(24, target.center ? target.center.y : brain.head.y));
+    const vx = (Math.random() * 120 - 60);
+    const vy = -120;
 
     // 1. Check for SVG or nested SVG (case-insensitive tagName for HTML documents)
     const elTag = el ? (el.tagName || '').toUpperCase() : '';
@@ -302,6 +293,8 @@ class PetWorldActions {
           img,
           x,
           y,
+          vx,
+          vy,
           w: 24,
           h: 24,
           rot,
@@ -328,6 +321,8 @@ class PetWorldActions {
         img,
         x,
         y,
+        vx,
+        vy,
         w,
         h,
         rot,
@@ -360,6 +355,8 @@ class PetWorldActions {
       label,
       x,
       y,
+      vx,
+      vy,
       w: Math.min(64, Math.max(24, label.length * 6 + 12)),
       h: 18,
       rot,
@@ -404,7 +401,7 @@ class PetWorldActions {
     }
 
     const home = brain.getHomeZone();
-    if (action === 'drag' || action === 'stack' || action === 'hide') {
+    if (action === 'hide') {
       brain.setActiveTarget(home.x, home.y, 2500);
     } else {
       brain.setActiveTarget(target.center.x, target.center.y, 2500);
@@ -455,7 +452,6 @@ class PetWorldActions {
 
       case 'drag':
         this.lastDragTime = now;
-        brain.spot = { x: home.x, y: home.y };
         if (el && this.applyStolenMask(el)) {
           this.trophies.push(this.createTrophyVisual(target, brain, concept, false, now));
           if (this.trophies.length > 8) {
@@ -468,7 +464,6 @@ class PetWorldActions {
         break;
 
       case 'stack':
-        brain.spot = { x: home.x, y: home.y };
         if (el && this.applyStolenMask(el)) {
           this.trophies.push(this.createTrophyVisual(target, brain, concept, true, now));
           if (this.trophies.length > 8) {
