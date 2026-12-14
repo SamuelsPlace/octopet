@@ -14,6 +14,7 @@
   let sensors = null;
   let onnxBrain = null;
   let worldActions = null;
+  let activities = null;
   let isActive = false;
   let rafId = null;
   let prevTime = performance.now();
@@ -117,6 +118,7 @@
           dragState.punished = true;
           dragState.grabbedPending = null;
         }
+        if (activities) activities.cancel();
         pendingDecision = null;
         if (brain) {
           brain.activeTarget = null;
@@ -348,6 +350,9 @@
     if (!worldActions && window.PetWorldActions) {
       worldActions = new window.PetWorldActions();
     }
+    if (!activities && window.PetActivities) {
+      activities = new window.PetActivities();
+    }
     if (worldActions) {
       worldActions.reloadMemory();
     }
@@ -376,6 +381,7 @@
     }
     isActive = false;
     pendingDecision = null;
+    if (activities) activities.cancel();
     dragState = null;
     if (petHandle) petHandle.style.display = 'none';
     for (const h of trophyHandles) h.style.display = 'none';
@@ -445,11 +451,27 @@
       }
     }
 
+    // Manage activities vs ONNX turns (every 3rd choice yields to ONNX)
+    if (brain.state === 'спит' || brain.fear >= 0.2 || dragState) {
+      if (activities) activities.cancel();
+    } else if (activities && !pendingDecision && !inferInFlight) {
+      if (sensorSnapshot.targets.length === 0 && activities.shouldYieldToOnnx(now)) {
+        activities.markOnnxTurnDone();
+      }
+      if (!activities.isActive(now) && !activities.shouldYieldToOnnx(now)) {
+        activities.pickNext(brain, worldActions, sensorSnapshot, mouse, inputAvoidZone, now);
+      }
+      if (activities.isActive(now)) {
+        activities.step(brain, worldActions, sensorSnapshot, mouse, inputAvoidZone, now);
+      }
+    }
+
     if (
       onnxBrain &&
       brain.state !== 'спит' &&
       brain.fear < 0.2 &&
       !dragState &&
+      (!activities || !activities.isActive(now)) &&
       !inferInFlight &&
       !pendingDecision &&
       (!worldActions || worldActions.isMemoryReady) &&
@@ -458,6 +480,7 @@
     ) {
       lastInferTime = now;
       inferInFlight = true;
+      if (activities) activities.markOnnxTurnDone();
       onnxBrain.evaluateTargets(sensorSnapshot.targets, brain, worldActions).then((decision) => {
         if (!isActive || !brain || !decision || !decision.target) return;
         const tgt = decision.target;
@@ -508,7 +531,7 @@
         }
       }
 
-      if (!pendingDecision && !brain.activeTarget && !dragState && brain.state === 'гуляет' && brain.fear < 0.2) {
+      if (activities && !activities.isActive(now) && !pendingDecision && !brain.activeTarget && !dragState && brain.state === 'гуляет' && brain.fear < 0.2) {
         const aliveTarget = worldActions.trophies.find((o) => o.alive && !o.held);
         if (aliveTarget && (!inputAvoidZone || !sensors || sensors.distToRect(aliveTarget.x, aliveTarget.y, inputAvoidZone) >= 200)) {
           brain.setActiveTarget(aliveTarget.x, aliveTarget.y, 1000);
@@ -524,6 +547,7 @@
       inputAvoidZone: inputAvoidZone || sensorSnapshot.inputAvoidZone,
       scanMs: sensorSnapshot.scanMs || 0,
       decisionInfo: onnxBrain ? onnxBrain.lastDecisionInfo : null,
+      activityName: activities && activities.isActive(now) ? activities.getLabel() : '',
       trophies: worldActions ? worldActions.trophies : []
     });
 

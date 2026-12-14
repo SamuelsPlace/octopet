@@ -35,6 +35,7 @@
 
         for (let a = 0; a < ACTIONS.length; a++) {
           const actionName = ACTIONS[a];
+          if (actionName === 'consume' && (brain.hunger ?? 0.4) < 0.3) continue;
           const predicted5 = info.outcomes8[a] || [0, 0, 0, 0, 0];
           const { adjusted, noveltyBonus } = rules
             ? rules.adjustOutcomeWithMemory(features17, actionName, predicted5, memoryBuffer)

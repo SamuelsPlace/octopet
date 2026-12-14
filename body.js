@@ -189,9 +189,10 @@ class OctopusBody {
       }
     }
 
-    // Decision diagnostics HUD (source, reason, target, action, score, scanMs)
+    // Decision diagnostics HUD (source, reason, target, action, score, scanMs, activity)
     const info = debugVision.decisionInfo;
     const scanText = `Скан: ${(debugVision.scanMs || 0).toFixed(1)} мс | Целей: ${(debugVision.targets || []).length}`;
+    const activityText = debugVision.activityName ? `Занятие: ${debugVision.activityName}` : '';
     const line1 = info
       ? (info.source === 'ONNX'
         ? 'Источник: ONNX'
@@ -206,9 +207,10 @@ class OctopusBody {
     const boxW = Math.max(
       x.measureText(line1).width,
       x.measureText(line2).width,
-      line3 ? x.measureText(line3).width : 0
+      line3 ? x.measureText(line3).width : 0,
+      activityText ? x.measureText(activityText).width : 0
     ) + 16;
-    const boxH = line3 ? 52 : 36;
+    const boxH = (line3 ? 52 : 36) + (activityText ? 16 : 0);
     x.fillStyle = 'rgba(15, 23, 42, 0.84)';
     x.beginPath();
     x.roundRect(10, 10, boxW, boxH, 6);
@@ -220,6 +222,10 @@ class OctopusBody {
     if (line3) {
       x.fillStyle = '#94a3b8';
       x.fillText(line3, 18, 55);
+    }
+    if (activityText) {
+      x.fillStyle = '#4ade80';
+      x.fillText(activityText, 18, line3 ? 70 : 55);
     }
 
     x.restore();

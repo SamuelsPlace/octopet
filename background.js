@@ -98,6 +98,7 @@ const CONTENT_SCRIPTS = [
   'onnx_brain.js',
   'world_actions.js',
   'objects.js',
+  'activities.js',
   'brain.js',
   'body.js',
   'content.js'
