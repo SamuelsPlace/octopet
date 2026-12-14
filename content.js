@@ -489,10 +489,23 @@
       lastInferTime = now;
       inferInFlight = true;
       if (activities) activities.markOnnxTurnDone();
-      onnxBrain.evaluateTargets(sensorSnapshot.targets, brain, worldActions).then((decision) => {
-        if (!isActive || !brain || !decision || !decision.target) return;
-        const tgt = decision.target;
+      onnxBrain.evaluateTargets(sensorSnapshot.targets, brain, worldActions, { mouse, inputAvoidZone }).then((decision) => {
+        if (!isActive || !brain || !decision) return;
         const holdMs = 2800;
+        if (decision.action === 'rest' || decision.action === 'roll' || decision.action === 'chase' || decision.action === 'gift' || decision.action === 'look') {
+          if (activities) {
+            activities.current = {
+              name: decision.action,
+              until: performance.now() + 4500,
+              targetObj: decision.target && decision.target.trophy ? decision.target.trophy : null,
+              lookTarget: decision.target && !decision.target.trophy ? decision.target : (decision.target && decision.target.trophy ? { rect: decision.target.rect, center: decision.target.center } : null),
+              carried: null
+            };
+          }
+          return;
+        }
+        if (!decision.target) return;
+        const tgt = decision.target;
         if (decision.action === 'hide') {
           const home = brain.getHomeZone();
           brain.setActiveTarget(home.x, home.y, holdMs);

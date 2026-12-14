@@ -190,7 +190,7 @@ class OctopusBody {
       }
     }
 
-    // Decision diagnostics HUD (source, reason, target, action, score, scanMs, activity)
+    // Decision diagnostics HUD (source, reason, target, action, score, scanMs, top 3 candidates)
     const info = debugVision.decisionInfo;
     const scanText = `Скан: ${(debugVision.scanMs || 0).toFixed(1)} мс | Целей: ${(debugVision.targets || []).length}`;
     const activityText = debugVision.activityName ? `Занятие: ${debugVision.activityName}` : '';
@@ -200,33 +200,51 @@ class OctopusBody {
         : `Источник: эвристика (${info.reason || 'фолбэк'})`)
       : 'Источник: ожидание...';
     const line2 = info
-      ? `Цель: ${info.concept} → ${info.action} (${Number(info.score || 0).toFixed(2)})`
+      ? `Выбор: ${info.concept} → ${info.action} (${Number(info.score || 0).toFixed(2)})`
       : scanText;
     const line3 = info ? scanText : '';
+    const topLines = info && Array.isArray(info.top3)
+      ? info.top3.map((c, idx) => `#${idx + 1} ${c.concept} → ${c.action}: ${Number(c.score || 0).toFixed(2)}`)
+      : [];
 
     x.font = '600 11px system-ui, -apple-system, sans-serif';
-    const boxW = Math.max(
+    let maxW = Math.max(
       x.measureText(line1).width,
       x.measureText(line2).width,
       line3 ? x.measureText(line3).width : 0,
       activityText ? x.measureText(activityText).width : 0
-    ) + 16;
-    const boxH = (line3 ? 52 : 36) + (activityText ? 16 : 0);
+    );
+    for (const tl of topLines) {
+      maxW = Math.max(maxW, x.measureText(tl).width);
+    }
+    const boxW = maxW + 16;
+    const baseLines = (line3 ? 3 : 2) + (activityText ? 1 : 0) + topLines.length;
+    const boxH = baseLines * 15 + 10;
     x.fillStyle = 'rgba(15, 23, 42, 0.84)';
     x.beginPath();
     x.roundRect(10, 10, boxW, boxH, 6);
     x.fill();
+    let curY = 24;
     x.fillStyle = info && info.source === 'ONNX' ? '#38bdf8' : '#fbbf24';
-    x.fillText(line1, 18, 25);
+    x.fillText(line1, 18, curY);
+    curY += 15;
     x.fillStyle = '#f8fafc';
-    x.fillText(line2, 18, 40);
+    x.fillText(line2, 18, curY);
+    curY += 15;
     if (line3) {
       x.fillStyle = '#94a3b8';
-      x.fillText(line3, 18, 55);
+      x.fillText(line3, 18, curY);
+      curY += 15;
     }
     if (activityText) {
       x.fillStyle = '#4ade80';
-      x.fillText(activityText, 18, line3 ? 70 : 55);
+      x.fillText(activityText, 18, curY);
+      curY += 15;
+    }
+    for (const tl of topLines) {
+      x.fillStyle = '#cbd5e1';
+      x.fillText(tl, 18, curY);
+      curY += 15;
     }
 
     x.restore();
