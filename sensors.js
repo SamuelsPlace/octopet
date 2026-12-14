@@ -236,6 +236,9 @@ class PetSensors {
     if (tag === 'VIDEO' || (el.querySelector && el.querySelector('video'))) {
       return 'video';
     }
+    if (tag === 'IFRAME' && rect.width >= 160 && rect.height >= 100) {
+      return 'video';
+    }
     const imgEl = tag === 'IMG' ? el : (el.querySelector ? el.querySelector('img') : null);
     if (imgEl) {
       const src = ((imgEl.currentSrc || imgEl.src || '').split('?')[0] || '').toLowerCase();
@@ -282,6 +285,16 @@ class PetSensors {
     const nearMouse = Math.hypot(mouse.x - brain.head.x, mouse.y - brain.head.y);
     const envCursorThreat = mouse.x > -900 ? Math.min(1, (mouse.speed / 60) * (1 - Math.min(1, nearMouse / (250 * brain.S + 1)))) : 0;
 
+    // Ensure all <video> elements are tracked even if IntersectionObserver missed dynamic attach
+    const videos = document.getElementsByTagName('video');
+    for (let v = 0; v < videos.length; v++) {
+      this.observeElement(videos[v]);
+      const vr = videos[v].getBoundingClientRect();
+      if (vr.width >= 120 && vr.height >= 80 && vr.right > 0 && vr.bottom > 0 && vr.left < W && vr.top < H) {
+        this.visibleSet.add(videos[v]);
+      }
+    }
+
     // Collect all visible elements inside viewport and cone, then sort by distance and take 12 closest
     const inCone = [];
     let playingVideo = null;
@@ -312,10 +325,16 @@ class PetSensors {
       const cy = rect.top + rect.height / 2;
       if (inputAvoidZone && this.distToRect(cx, cy, inputAvoidZone) < 200) continue;
 
-      const dist = Math.hypot(cx - eyeX, cy - eyeY);
-      if (dist > radius || dist < 8) continue;
+      // Use nearest point on rect so large elements (video, big images) are seen inside the cone
+      const nx = Math.min(rect.right, Math.max(rect.left, eyeX));
+      const ny = Math.min(rect.bottom, Math.max(rect.top, eyeY));
+      const dist = Math.hypot(nx - eyeX, ny - eyeY);
+      if (dist > radius) continue;
+      if (dist < 8 && Math.hypot(cx - eyeX, cy - eyeY) < 8) continue;
 
-      let diff = Math.atan2(cy - eyeY, cx - eyeX) - coneAngle;
+      const aimX = dist > 4 ? nx : cx;
+      const aimY = dist > 4 ? ny : cy;
+      let diff = Math.atan2(aimY - eyeY, aimX - eyeX) - coneAngle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       if (Math.abs(diff) > halfFov) continue;
