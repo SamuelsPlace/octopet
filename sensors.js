@@ -235,8 +235,9 @@ class PetSensors {
     const tag = (el.tagName || '').toUpperCase();
     if (features[12] > 0.5) return features[13] > 0.5 ? 'screen_hot' : 'screen';
     if (features[14] > 0.5) return 'input';
-    if (tag === 'BUTTON' || el.getAttribute('role') === 'button') return 'nut';
     if (tag === 'IMG' || tag === 'SVG') return 'fruit';
+    if (features[4] > 0.7 && features[2] < 0.08) return 'bubble';
+    if (tag === 'BUTTON' || el.getAttribute('role') === 'button') return 'nut';
     return 'berry';
   }
 

@@ -278,6 +278,9 @@ class PetWorldActions {
     const el = target.el;
     const f = target.features || [];
     const rot = ((Math.random() * 30 - 15) * Math.PI) / 180;
+    const resolvedConcept = (concept && concept !== 'mystery')
+      ? concept
+      : (target.archetype || 'nut');
 
     const regrowMs = 120000 + Math.random() * 180000; // 2–5 minutes
     const regrowAt = now + regrowMs;
@@ -311,7 +314,7 @@ class PetWorldActions {
           w: 24,
           h: 24,
           rot,
-          archetype: concept || target.archetype || 'toy',
+          archetype: resolvedConcept || 'fruit',
           stacked,
           placedAt: now,
           regrowAt
@@ -321,10 +324,11 @@ class PetWorldActions {
       }
     }
 
-    // 2. Check for IMG
-    if (elTag === 'IMG' && (el.currentSrc || el.src)) {
+    // 2. Check for IMG or link wrapping an IMG
+    const imgEl = el ? (elTag === 'IMG' ? el : el.querySelector('img')) : null;
+    if (imgEl && (imgEl.currentSrc || imgEl.src)) {
       const img = new Image();
-      img.src = el.currentSrc || el.src;
+      img.src = imgEl.currentSrc || imgEl.src;
       const ratio = target.rect.width / Math.max(1, target.rect.height);
       const w = ratio >= 1 ? 28 : Math.max(16, Math.round(28 * ratio));
       const h = ratio >= 1 ? Math.max(16, Math.round(28 / ratio)) : 28;
@@ -339,7 +343,7 @@ class PetWorldActions {
         w,
         h,
         rot,
-        archetype: concept || target.archetype || 'fruit',
+        archetype: (resolvedConcept === 'berry' || resolvedConcept === 'nut') ? 'fruit' : resolvedConcept,
         stacked,
         placedAt: now,
         regrowAt
@@ -373,7 +377,7 @@ class PetWorldActions {
       w: Math.min(64, Math.max(24, label.length * 6 + 12)),
       h: 18,
       rot,
-      archetype: concept || target.archetype || 'nut',
+      archetype: resolvedConcept,
       stacked,
       placedAt: now,
       regrowAt
