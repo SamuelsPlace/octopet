@@ -1,23 +1,24 @@
-// activities.js — Varied 5–15s autonomous activities with anti-repeat weights
+// activities.js — Pure multi-step activity executor (decisions come from OnnxPetBrain)
 
 (() => {
-  if (window.PetActivities) return;
+  if (typeof window !== 'undefined' && window.PetActivities) return;
 
   const NAMES_RU = {
     roll: 'катать',
     chase: 'гоняться',
     gift: 'принести',
+    hoard: 'тащит в логово',
+    seek_attention: 'просит внимания',
+    observe: 'рассматривать',
     look: 'рассматривать',
     rest: 'отдыхать'
   };
 
   class PetActivities {
     constructor() {
-      this.current = null; // { name, until, targetObj, targetRect, carried }
-      this.history = []; // { name, ts }
-      this.lastTwo = [];
-      this.choiceCounter = 0;
-      this.yieldToOnnxUntil = 0;
+      this.current = null; // { name, until, targetObj, lookTarget, carried, decisionMeta, ... }
+      this.attentionCooldownUntil = 0;
+      this._brain = null;
     }
 
     isActive(now = performance.now()) {
@@ -30,154 +31,200 @@
       return `${this.current.name} (${ru})`;
     }
 
-    cancel() {
+    finishWithOutcome(outcome5, worldActions, now) {
+      const cur = this.current;
+      if (!cur || cur.recorded || !worldActions || typeof worldActions.recordExperience !== 'function') return;
+      cur.recorded = true;
+      const meta = cur.decisionMeta;
+      if (meta && Array.isArray(meta.features24)) {
+        worldActions.recordExperience(
+          meta.features24,
+          meta.action || cur.name,
+          meta.predicted || [0, 0.2, 0, 0.02, 0.3],
+          outcome5,
+          now,
+          meta.domType || null,
+          meta.labelText || ''
+        );
+      }
+      if (typeof petLog === 'function') {
+        const nowPerf = typeof performance !== 'undefined' ? performance.now() : now;
+        petLog('target', 'target_done', {
+          goalId: cur.goalId || null,
+          action: cur.name,
+          target: (meta && meta.domType) || 'activity',
+          elapsedMs: Math.max(0, Math.round(nowPerf - (cur.startedAt || nowPerf)))
+        });
+      }
+    }
+
+    cancel(brain = null, reason = null) {
+      const b = brain || this._brain;
+      if (b) {
+        b.waveAttention = false;
+        b.activeTarget = null;
+        b.lastAbortReason = null;
+      }
       if (this.current && this.current.carried) {
         this.current.carried.held = false;
+      }
+      if (this.current && reason && !this.current.recorded && typeof petLog === 'function') {
+        petLog('target', 'target_abort', {
+          goalId: this.current.goalId || null,
+          action: this.current.name,
+          reason
+        });
+      }
+      if (this.current) {
+        this.current.startedAt = 0;
+        this.current.decisionMeta = null;
       }
       this.current = null;
     }
 
-    shouldYieldToOnnx(now) {
-      return now < this.yieldToOnnxUntil;
-    }
-
-    markOnnxTurnDone() {
-      this.yieldToOnnxUntil = 0;
-    }
-
-    pickNext(brain, worldActions, sensorSnapshot, mouse, inputAvoidZone, now) {
+    startActivity(actionName, target, brain, worldActions, sensorSnapshot, mouse, inputAvoidZone, now = performance.now(), decisionMeta = null) {
+      this._brain = brain;
       if (this.current) {
-        if (now < this.current.until) return;
-        this.cancel();
+        this.cancel(brain);
       }
 
-      // Prune 10-minute history
-      this.history = this.history.filter((h) => now - h.ts < 600000);
+      const name = actionName === 'look' ? 'observe' : actionName;
+      let targetObj = target && target.trophy ? target.trophy : null;
+      let lookTarget = null;
 
-      this.choiceCounter += 1;
-      // Every 3rd choice goes to old ONNX/heuristic logic (eat, drag, etc.)
-      if (this.choiceCounter % 3 === 0) {
-        this.yieldToOnnxUntil = now + 4500;
-        return;
-      }
-
-      const trophies = worldActions && Array.isArray(worldActions.trophies) ? worldActions.trophies : [];
-      const rollObj = trophies.find((o) => !o.alive && !o.held) || null;
-      const chaseObj = trophies.find((o) => o.alive && !o.held) || null;
-      const giftObj = trophies.find((o) => !o.held) || null;
-      const targets = sensorSnapshot && Array.isArray(sensorSnapshot.targets) ? sensorSnapshot.targets : [];
-      const playingVideo = (sensorSnapshot && sensorSnapshot.playingVideo) ||
-        targets.find((t) => t.mediaType === 'video' && t.features && t.features[13] > 0.5) || null;
-
-      // If a video is playing, sit near its bottom corner and watch ('look')
-      if (playingVideo) {
-        const duration = 6000 + Math.random() * 6000;
-        this.history.push({ name: 'look', ts: now });
-        this.lastTwo.push('look');
-        if (this.lastTwo.length > 2) this.lastTwo.shift();
-        this.current = {
-          name: 'look',
-          until: now + duration,
-          targetObj: null,
-          lookTarget: playingVideo,
-          carried: null
-        };
-        return;
-      }
-
-      // If no trophies exist yet, let ONNX/memory explore the page most of the time instead of alternating look/rest
-      if (!rollObj && !chaseObj && !giftObj && this.choiceCounter % 4 !== 0) {
-        this.yieldToOnnxUntil = now + 4500;
-        return;
-      }
-
-      const lookTarget = targets.length > 0 ? targets[Math.floor(Math.random() * targets.length)] : null;
-
-      const cursorValid = mouse && mouse.x > -900 &&
-        (!inputAvoidZone || Math.hypot(mouse.x - inputAvoidZone.cx, mouse.y - inputAvoidZone.cy) > 220);
-
-      const candidates = [
-        { name: 'roll', base: 1.0, ok: Boolean(rollObj) },
-        { name: 'chase', base: 1.1, ok: Boolean(chaseObj) },
-        { name: 'gift', base: 0.9, ok: Boolean(giftObj && cursorValid && !inputAvoidZone) },
-        { name: 'look', base: 1.0, ok: Boolean(lookTarget) },
-        { name: 'rest', base: 0.7, ok: true }
-      ];
-
-      let totalWeight = 0;
-      const weights = candidates.map((c) => {
-        if (!c.ok) return 0;
-        if (this.lastTwo.length >= 2 && this.lastTwo[0] === c.name && this.lastTwo[1] === c.name) {
-          return 0;
+      if (name === 'observe' || name === 'look') {
+        lookTarget = target || null;
+        if (target && target.el && worldActions && worldActions.vocab && !(target.traits && target.traits.isInput) && target.domType !== 'input') {
+          worldActions.vocab.ingestElement(target.el, Date.now());
         }
-        const recent = this.history.filter((h) => h.name === c.name).length;
-        const w = c.base / (1 + recent);
-        totalWeight += w;
-        return w;
-      });
-
-      let chosen = 'rest';
-      if (totalWeight > 0) {
-        let r = Math.random() * totalWeight;
-        for (let i = 0; i < candidates.length; i++) {
-          r -= weights[i];
-          if (r <= 0) {
-            chosen = candidates[i].name;
-            break;
-          }
+        if (target && worldActions && typeof worldActions.showReadingBubbleIfReady === 'function') {
+          worldActions.showReadingBubbleIfReady(target, brain, now);
+        }
+        if (target && target.domType === 'heading' && brain && typeof brain.startObserveSweep === 'function') {
+          brain.startObserveSweep(target, 4200);
         }
       }
 
-      const duration = (chosen === 'rest' || chosen === 'look')
-        ? (3500 + Math.random() * 3500)
-        : (5000 + Math.random() * 7000);
-      this.history.push({ name: chosen, ts: now });
-      this.lastTwo.push(chosen);
-      if (this.lastTwo.length > 2) this.lastTwo.shift();
+      let duration;
+      if (name === 'seek_attention') {
+        duration = 11000;
+        this.attentionCooldownUntil = now + 90000;
+      } else if (name === 'hoard') {
+        duration = 7500;
+      } else if (name === 'observe') {
+        duration = target && target.domType === 'video' ? (6500 + Math.random() * 4500) : (3800 + Math.random() * 2800);
+      } else if (name === 'rest') {
+        duration = 3500 + Math.random() * 3500;
+      } else {
+        duration = 5000 + Math.random() * 6000;
+      }
 
+      const startPerf = typeof performance !== 'undefined' ? performance.now() : now;
       this.current = {
-        name: chosen,
+        goalId: (decisionMeta && decisionMeta.goalId) || null,
+        name,
         until: now + duration,
-        targetObj: chosen === 'roll' ? rollObj : (chosen === 'chase' ? chaseObj : (chosen === 'gift' ? giftObj : null)),
-        lookTarget: chosen === 'look' ? lookTarget : null,
-        carried: null
+        startedAt: startPerf,
+        wavedBubble: false,
+        hintShown: false,
+        dropOffsetX: 0,
+        targetObj,
+        lookTarget,
+        carried: null,
+        startX: targetObj ? targetObj.x : 0,
+        startY: targetObj ? targetObj.y : 0,
+        maxMoved: 0,
+        caught: false,
+        recorded: false,
+        decisionMeta: decisionMeta || {
+          action: actionName,
+          predicted: [0, 0.2, 0, 0.02, 0.3],
+          features24: target && Array.isArray(target.features) ? target.features.slice(0, 24) : new Array(24).fill(0),
+          domType: target ? target.domType : null,
+          labelText: target ? (target.labelText || '') : ''
+        }
       };
+      if (typeof petLog === 'function') {
+        const dist = target && target.center && brain
+          ? Math.round(Math.hypot(target.center.x - brain.head.x, target.center.y - brain.head.y))
+          : 0;
+        petLog('target', 'target_set', {
+          goalId: this.current.goalId,
+          action: name,
+          target: (target && (target.domType || target.entityType)) || 'rest',
+          dist
+        });
+      }
+      return this.current;
     }
 
     step(brain, worldActions, sensorSnapshot, mouse, inputAvoidZone, now) {
+      this._brain = brain;
       if (!this.current) return;
-      if (now >= this.current.until) {
-        this.cancel();
-        return;
-      }
-
       const cur = this.current;
       const list = worldActions && Array.isArray(worldActions.trophies) ? worldActions.trophies : [];
 
+      if (cur.name === 'roll' && cur.targetObj) {
+        const moved = Math.hypot(cur.targetObj.x - cur.startX, cur.targetObj.y - cur.startY);
+        if (moved > cur.maxMoved) cur.maxMoved = moved;
+      }
+
+      if (now >= cur.until) {
+        if (cur.name === 'roll') {
+          this.finishWithOutcome([0, cur.maxMoved > 150 ? 0.6 : 0.05, 0, 0, 0.15], worldActions, now);
+        } else if (cur.name === 'chase') {
+          this.finishWithOutcome([0, cur.caught ? 0.8 : 0.3, 0, 0, 0.15], worldActions, now);
+        } else if (cur.name === 'seek_attention') {
+          brain.waveAttention = false;
+          const mouseIdleSec = mouse && mouse.x > -900 ? Math.max(0, (now - mouse.last) / 1000) : Infinity;
+          if (mouseIdleSec < 15) {
+            brain.startSulking(now, 'ignored');
+          }
+          this.finishWithOutcome([0, 0.05, 0, 0.15, 0], worldActions, now);
+        } else if (cur.name === 'observe' || cur.name === 'rest') {
+          this.finishWithOutcome([0, 0, 0, 0, 0.2], worldActions, now);
+        } else if (cur.name === 'gift') {
+          this.finishWithOutcome([0, 0.2, 0, 0.05, 0.1], worldActions, now);
+        }
+        this.cancel(brain);
+        return;
+      }
+
       if (cur.name === 'roll') {
         const obj = cur.targetObj && list.includes(cur.targetObj) ? cur.targetObj : list.find((o) => !o.alive && !o.held);
-        if (!obj) { this.cancel(); return; }
+        if (!obj) { this.cancel(brain); return; }
         cur.targetObj = obj;
         brain.setActiveTarget(obj.x, obj.y, 600);
+        brain.setLookTarget({ trophy: obj }, 800);
         brain.spot = { x: obj.x, y: obj.y };
         if (Math.hypot(obj.x - brain.head.x, obj.y - brain.head.y) < 55 * brain.S) {
-          obj.vx = (obj.x >= brain.head.x ? 1 : -1) * (160 + Math.random() * 120);
-          obj.vy = -180;
+          obj.vx = (obj.x >= brain.head.x ? 1 : -1) * (180 + Math.random() * 140);
+          obj.vy = -190;
         }
       } else if (cur.name === 'chase') {
         const obj = cur.targetObj && list.includes(cur.targetObj) ? cur.targetObj : list.find((o) => o.alive && !o.held);
-        if (!obj) { this.cancel(); return; }
+        if (!obj) { this.cancel(brain); return; }
         cur.targetObj = obj;
         brain.setActiveTarget(obj.x, obj.y, 600);
+        brain.setLookTarget({ trophy: obj }, 800);
         brain.spot = { x: obj.x, y: obj.y };
+        if (!cur.caught && Math.hypot(obj.x - brain.head.x, obj.y - brain.head.y) < 52 * brain.S) {
+          cur.caught = true;
+          obj.vx = (obj.x >= brain.head.x ? 1 : -1) * 140;
+          obj.vy = -120;
+          brain.showBubble('✨', 1200, now);
+          this.finishWithOutcome([0, 0.8, 0, 0, 0.25], worldActions, now);
+          this.cancel(brain);
+        }
       } else if (cur.name === 'gift') {
         const obj = cur.targetObj && list.includes(cur.targetObj) ? cur.targetObj : null;
         if (!obj || inputAvoidZone || !mouse || mouse.x <= -900) {
-          this.cancel();
+          this.cancel(brain);
           return;
         }
         if (!cur.carried) {
           brain.setActiveTarget(obj.x, obj.y, 600);
+          brain.setLookTarget({ trophy: obj }, 800);
           if (Math.hypot(obj.x - brain.head.x, obj.y - brain.head.y) < 55 * brain.S) {
             obj.held = true;
             obj.vx = 0;
@@ -188,6 +235,7 @@
           const dropX = Math.min(brain.W - 40, Math.max(40, mouse.x));
           const dropY = Math.min(brain.H - 40, Math.max(40, mouse.y));
           brain.setActiveTarget(dropX, dropY, 600);
+          brain.setLookTarget({ x: dropX, y: dropY }, 800);
           cur.carried.x = brain.head.x;
           cur.carried.y = brain.head.y + 24 * brain.S;
           if (Math.hypot(dropX - brain.head.x, dropY - brain.head.y) < 70 * brain.S) {
@@ -195,20 +243,38 @@
             cur.carried.vx = (Math.random() * 40 - 20);
             cur.carried.vy = -60;
             cur.carried = null;
-            this.cancel();
+            if (worldActions && cur.decisionMeta) {
+              worldActions.lastActionForFeedback = {
+                features24: cur.decisionMeta.features24,
+                action: 'gift',
+                predicted: cur.decisionMeta.predicted,
+                domType: cur.decisionMeta.domType,
+                time: now
+              };
+            }
+            this.finishWithOutcome([0, 0.3, 0, 0, 0.2], worldActions, now);
+            this.cancel(brain);
           }
         }
-      } else if (cur.name === 'look') {
+      } else if (cur.name === 'observe') {
         const tgt = cur.lookTarget;
-        if (!tgt || !tgt.rect) { this.cancel(); return; }
-        if (tgt.mediaType === 'video') {
+        if (!tgt) { this.cancel(brain); return; }
+        if (tgt.trophy && list.includes(tgt.trophy)) {
+          const obj = tgt.trophy;
+          brain.setActiveTarget(obj.x, Math.max(40 * brain.S, obj.y - 40 * brain.S), 600);
+          brain.setLookTarget({ trophy: obj }, 800);
+          brain.spot = { x: obj.x, y: Math.max(40 * brain.S, obj.y - 40 * brain.S) };
+          return;
+        }
+        if (!tgt.rect) { this.cancel(brain); return; }
+        if (tgt.mediaType === 'video' || tgt.domType === 'video') {
           if (tgt.el && (tgt.el.paused || tgt.el.ended)) {
-            this.cancel();
+            this.finishWithOutcome([0, 0.1, 0, 0, 0.2], worldActions, now);
+            this.cancel(brain);
             return;
           }
           const liveRect = tgt.el && tgt.el.isConnected ? tgt.el.getBoundingClientRect() : tgt.rect;
           const margin = 46 * brain.S;
-          // Sit outside the bottom corner of the video player without overlapping it
           let lx = liveRect.right + margin;
           if (lx > brain.W - 36 * brain.S) {
             lx = liveRect.left - margin;
@@ -221,15 +287,114 @@
             ly = Math.max(42 * brain.S, liveRect.bottom - 18 * brain.S);
           }
           brain.spot = { x: lx, y: ly };
-          brain.activeTarget = null;
-        } else {
-          const lx = tgt.rect.left + tgt.rect.width / 2;
-          const ly = Math.max(40 * brain.S, tgt.rect.top - 22 * brain.S);
           brain.setActiveTarget(lx, ly, 600);
+          brain.setLookTarget(tgt, 800);
+        } else {
+          const liveRect = tgt.el && tgt.el.isConnected ? tgt.el.getBoundingClientRect() : tgt.rect;
+          const lx = liveRect.left + liveRect.width / 2;
+          const ly = Math.max(40 * brain.S, liveRect.top - 22 * brain.S);
+          brain.setActiveTarget(lx, ly, 600);
+          brain.setLookTarget(tgt, 800);
           brain.spot = { x: lx, y: ly };
         }
+      } else if (cur.name === 'hoard') {
+        const obj = cur.targetObj && list.includes(cur.targetObj) ? cur.targetObj : null;
+        if (!obj) { this.cancel(brain); return; }
+        if (!brain.lair) brain.chooseLair(sensorSnapshot, inputAvoidZone);
+
+        if (!cur.carried) {
+          brain.setActiveTarget(obj.x, obj.y, 600);
+          brain.setLookTarget({ trophy: obj }, 800);
+          if (Math.hypot(obj.x - brain.head.x, obj.y - brain.head.y) < 55 * brain.S) {
+            obj.held = true;
+            obj.inLair = false;
+            obj.towerBase = null;
+            obj.vx = 0;
+            obj.vy = 0;
+            cur.carried = obj;
+            cur.dropOffsetX = (Math.random() * 90 - 45) * brain.S;
+          }
+        } else {
+          const home = brain.getHomeZone(inputAvoidZone);
+          const dropX = Math.min(brain.W - 40 * brain.S, Math.max(40 * brain.S, home.x + (cur.dropOffsetX || 0)));
+          const dropY = home.y;
+          brain.setActiveTarget(dropX, dropY, 600);
+          brain.setLookTarget({ x: dropX, y: dropY }, 800);
+          brain.spot = { x: dropX, y: dropY };
+          cur.carried.x = brain.head.x;
+          cur.carried.y = brain.head.y + 22 * brain.S;
+          if (Math.hypot(dropX - brain.head.x, dropY - brain.head.y) < 65 * brain.S) {
+            const anchor = brain.getDefaultAnchor ? brain.getDefaultAnchor() : { x: 1000, y: 600 };
+            const safeRestX = Number.isFinite(home.x) ? home.x : anchor.x;
+            const safeRestY = Number.isFinite(home.y) ? home.y : anchor.y;
+            cur.carried.held = false;
+            cur.carried.vx = (Math.random() - 0.5) * 25;
+            cur.carried.vy = -30;
+            cur.carried.restX = safeRestX;
+            cur.carried.restY = safeRestY;
+            cur.carried.inLair = true;
+            brain.showBubble(Math.random() < 0.5 ? '🏠' : '✨', 1500, now);
+            if (typeof petLog === 'function') {
+              petLog('lair', 'hoard_drop', { domType: cur.carried.domType || 'trophy', restX: Math.round(safeRestX), restY: Math.round(safeRestY), stacked: false });
+            }
+            cur.carried = null;
+            this.finishWithOutcome([0, 0.15, 0.55, 0, 0.2], worldActions, now);
+            this.cancel(brain);
+          }
+        }
+      } else if (cur.name === 'seek_attention') {
+        if (inputAvoidZone || !mouse || mouse.x <= -900) {
+          this.cancel(brain);
+          return;
+        }
+        const nearHead = Math.hypot(mouse.x - brain.head.x, mouse.y - brain.head.y) < 100 * brain.S;
+        const gentleNear = nearHead && mouse.speed >= 1 && mouse.speed <= 15 && (now - mouse.last) < 600;
+        if (brain.petGlow > 0.5 || brain.food.length > 0 || gentleNear) {
+          brain.boredom = Math.max(0, brain.boredom - 0.3);
+          brain.trust = Math.min(1, brain.trust + 0.04);
+          brain.setMood('игривое', 70000);
+          brain.showBubble('❤️', 1600, now, true);
+          this.finishWithOutcome([0, 0.65, 0, 0, 0.25], worldActions, now);
+          this.cancel(brain);
+          return;
+        }
+
+        const elapsed = now - (cur.startedAt || now);
+        const sideSign = brain.head.x >= mouse.x ? 1 : -1;
+        const distOffset = elapsed >= 7000 ? 95 * brain.S : 120 * brain.S;
+        let px = mouse.x + sideSign * distOffset;
+        if (px < 45 * brain.S || px > brain.W - 45 * brain.S) {
+          px = mouse.x - sideSign * distOffset;
+        }
+        px = Math.min(brain.W - 45 * brain.S, Math.max(45 * brain.S, px));
+        const py = Math.min(brain.H - 45 * brain.S, Math.max(45 * brain.S, mouse.y));
+        brain.setActiveTarget(px, py, 500);
+        brain.setLookTarget(mouse, 500);
+        brain.spot = { x: px, y: py };
+
+        if (elapsed >= 3000 && elapsed < 7000) {
+          brain.waveAttention = true;
+          if (!cur.wavedBubble) {
+            cur.wavedBubble = true;
+            brain.showBubble('👋', 2000, now);
+          }
+        } else if (elapsed >= 7000) {
+          const nonLivingGift = list.find((o) => !o.alive && !o.held);
+          if (nonLivingGift) {
+            brain.waveAttention = false;
+            cur.name = 'gift';
+            cur.targetObj = nonLivingGift;
+            cur.until = now + 5000;
+            return;
+          }
+          brain.waveAttention = true;
+          if (!cur.hintShown) {
+            cur.hintShown = true;
+            brain.showBubble(Math.random() < 0.5 ? '🫧' : '🍕?', 2000, now);
+          }
+        }
       } else if (cur.name === 'rest') {
-        const home = brain.getHomeZone();
+        const home = brain.lair || brain.chooseLair(sensorSnapshot, inputAvoidZone);
         brain.setActiveTarget(home.x, home.y, 600);
         brain.spot = { x: home.x, y: home.y };
       }
@@ -239,5 +404,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = PetActivities;
   }
-  window.PetActivities = PetActivities;
+  if (typeof window !== 'undefined') {
+    window.PetActivities = PetActivities;
+  }
 })();

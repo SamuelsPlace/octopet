@@ -12,6 +12,7 @@
   let brain = null;
   let body = null;
   let sensors = null;
+  let vocab = null;
   let onnxBrain = null;
   let worldActions = null;
   let activities = null;
@@ -19,13 +20,57 @@
   let rafId = null;
   let prevTime = performance.now();
   let lastSyncTime = 0;
+  let lastVocabDecayAt = 0;
+  let lastPath = window.location.pathname || '';
   let showVision = false;
   let lastScanTime = 0;
   let lastInferTime = 0;
   let inferInFlight = false;
   let pendingDecision = null;
+  let decisionEpoch = 0;
+  let goalSeq = 0;
   let dragState = null;
-  let sensorSnapshot = { targets: [], inputAvoidZone: null };
+  let hiddenAt = 0;
+  let exitTimer = null;
+  let sensorSnapshot = { targets: [], inputAvoidZone: null, siteMood: 'general', env: null };
+
+  function clearActiveGoal(abortReason = null) {
+    decisionEpoch += 1;
+    if (pendingDecision) {
+      if (abortReason && typeof petLog === 'function') {
+        petLog('target', 'target_abort', {
+          goalId: pendingDecision.goalId || null,
+          action: pendingDecision.action,
+          reason: abortReason
+        });
+      }
+      if (onnxBrain && pendingDecision.target) {
+        onnxBrain.markTargetCooldown(pendingDecision.target.el, performance.now());
+      }
+      pendingDecision = null;
+    }
+    if (activities && activities.isActive(performance.now())) {
+      activities.cancel(brain, abortReason);
+    }
+    if (brain) {
+      brain.activeTarget = null;
+      brain.lastAbortReason = null;
+    }
+  }
+
+  function getActiveIntent(now = performance.now()) {
+    if (pendingDecision) return pendingDecision;
+    if (activities && activities.isActive(now) && activities.current && activities.current.decisionMeta) {
+      const meta = activities.current.decisionMeta;
+      return {
+        action: meta.action || activities.current.name,
+        predicted: meta.predicted,
+        features24: meta.features24,
+        target: { domType: meta.domType || null }
+      };
+    }
+    return null;
+  }
 
   const mouse = {
     x: -999,
@@ -118,10 +163,11 @@
           dragState.punished = true;
           dragState.grabbedPending = null;
         }
-        if (activities) activities.cancel();
-        pendingDecision = null;
+        clearActiveGoal('dragged_by_user');
+        if (worldActions) worldActions.cancelCarry();
         if (brain) {
           brain.activeTarget = null;
+          brain.lookTarget = null;
           brain.spot = { x: e.clientX, y: e.clientY };
         }
       }
@@ -145,9 +191,10 @@
         } else {
           brain.pokeHead();
           if (worldActions) {
-            worldActions.penalizeIntentOrRecent(st.grabbedPending || pendingDecision, 'poke', now);
+            worldActions.cancelCarry();
+            worldActions.penalizeIntentOrRecent(st.grabbedPending || getActiveIntent(now), 'poke', now);
           }
-          pendingDecision = null;
+          clearActiveGoal('poked_by_user');
         }
         syncToBackground();
       } else {
@@ -182,6 +229,11 @@
       mouse.last = now;
       if (sensors) sensors.markActivity(now);
 
+      const startedInLair = Boolean(
+        o.inLair ||
+        (brain && brain.lair && Math.hypot(o.x - brain.lair.x, o.y - brain.lair.y) < 130 * brain.S)
+      );
+
       o.held = true;
       o.vx = 0;
       o.vy = 0;
@@ -191,6 +243,10 @@
         trophy: o,
         handle,
         pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startedInLair,
+        theftTriggered: false,
         offsetX: o.x - e.clientX,
         offsetY: o.y - e.clientY,
         samples: [{ x: e.clientX, y: e.clientY, t: now }]
@@ -213,6 +269,20 @@
       o.vx = 0;
       o.vy = 0;
       pushDragSample(dragState.samples, e.clientX, e.clientY, now);
+
+      if (
+        dragState.startedInLair &&
+        !dragState.theftTriggered &&
+        brain &&
+        brain.state !== 'спит' &&
+        Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 35
+      ) {
+        dragState.theftTriggered = true;
+        o.inLair = false;
+        o.restX = null;
+        o.restY = null;
+        brain.onLairTheft(e.clientX, e.clientY, now);
+      }
     });
 
     const finishTrophyDrag = (e) => {
@@ -320,21 +390,49 @@
     }
   }
 
+  function isContextValid() {
+    try {
+      return typeof chrome !== 'undefined' && Boolean(chrome.runtime && chrome.runtime.id);
+    } catch {
+      return false;
+    }
+  }
+
   function syncToBackground() {
     if (!brain) return;
-    chrome.runtime.sendMessage({
-      type: 'SYNC_STATE',
-      petState: brain.getSnapshot()
-    }).catch(() => {});
+    if (!isContextValid()) {
+      stopPet();
+      return;
+    }
+    try {
+      const snap = brain.getSnapshot();
+      snap.carrying = Boolean(
+        (worldActions && worldActions.carrying) ||
+        (activities && activities.current && activities.current.carried)
+      );
+      const res = chrome.runtime.sendMessage({
+        type: 'SYNC_STATE',
+        petState: snap
+      });
+      if (res && typeof res.catch === 'function') {
+        res.catch(() => {});
+      }
+    } catch {
+      stopPet();
+    }
   }
 
   function startPet(entry, petState) {
+    if (exitTimer) {
+      clearTimeout(exitTimer);
+      exitTimer = null;
+    }
     ensureOverlay();
     const W = window.innerWidth;
     const H = window.innerHeight;
 
     brain = new window.OctopusBrain(W, H, petState);
-    brain.placeForEntry(entry || 'home');
+    brain.placeForEntry(entry || 'home', petState ? petState.yNorm : undefined);
     body = new window.OctopusBody(canvas, brain);
     body.resetArmsToHead();
     if (!sensors && window.PetSensors) {
@@ -343,6 +441,9 @@
     if (sensors) {
       sensors.markActivity(performance.now());
     }
+    if (!vocab && window.PetVocab) {
+      vocab = new window.PetVocab();
+    }
     if (!onnxBrain && window.OnnxPetBrain) {
       onnxBrain = new window.OnnxPetBrain();
       onnxBrain.init();
@@ -350,23 +451,36 @@
     if (!worldActions && window.PetWorldActions) {
       worldActions = new window.PetWorldActions();
     }
+    if (worldActions && vocab) {
+      worldActions.setVocab(vocab);
+    }
     if (!activities && window.PetActivities) {
       activities = new window.PetActivities();
     }
     if (worldActions) {
       worldActions.reloadMemory();
     }
+    if (vocab) {
+      vocab.load().then(() => {
+        if (!isActive || !brain) return;
+        vocab.ingestPageContext(sensors ? sensors.isDomainBlocked() : false);
+        brain.ensurePhase(vocab);
+        lastPath = window.location.pathname || '';
+      });
+    } else {
+      brain.ensurePhase(null);
+    }
 
     mouse.last = performance.now();
     isActive = true;
-    console.info('[OctopusPet] startPet', {
-      x: Math.round(brain.head.x),
-      y: Math.round(brain.head.y),
-      S: brain.S,
-      W,
-      H,
-      entry: entry || 'home'
-    });
+    if (typeof petLog === 'function') {
+      petLog('tabs', 'pet_enter', {
+        entry: entry || 'home',
+        x: Math.round(brain.head.x),
+        y: Math.round(brain.head.y),
+        yNorm: Number((brain.head.y / Math.max(1, H)).toFixed(2))
+      });
+    }
 
     if (rafId === null) {
       prevTime = performance.now();
@@ -375,13 +489,19 @@
   }
 
   function stopPet() {
+    if (exitTimer) {
+      clearTimeout(exitTimer);
+      exitTimer = null;
+    }
     if (worldActions) {
       worldActions.flushMemory(true, isActive);
       worldActions.restoreAllStyles();
     }
+    if (vocab) {
+      vocab.save(true);
+    }
     isActive = false;
-    pendingDecision = null;
-    if (activities) activities.cancel();
+    clearActiveGoal();
     dragState = null;
     if (petHandle) petHandle.style.display = 'none';
     for (const h of trophyHandles) h.style.display = 'none';
@@ -403,13 +523,27 @@
       rafId = null;
       return;
     }
+    if (!isContextValid()) {
+      stopPet();
+      return;
+    }
 
     const dt = Math.min(0.05, (now - prevTime) / 1000);
     prevTime = now;
 
     const lastActivity = sensors ? sensors.lastActivityTime : mouse.last;
     const inputAvoidZone = sensors ? sensors.getInputAvoidZone(now) : null;
-    const stateChanged = brain.think(dt, mouse, now, lastActivity, inputAvoidZone);
+    const stateChanged = brain.think(dt, mouse, now, lastActivity, inputAvoidZone, sensorSnapshot ? sensorSnapshot.threat : null);
+
+    if (brain.lastAbortReason && brain.lastAbortReason.reason === 'stuck_2.5s') {
+      const abortInfo = brain.lastAbortReason;
+      brain.lastAbortReason = null;
+      if (pendingDecision || (activities && activities.isActive(now))) {
+        clearActiveGoal('stuck_2.5s');
+      } else if (typeof petLog === 'function') {
+        petLog('target', 'target_abort', { action: 'wander', reason: 'stuck_2.5s', dist: abortInfo.dist });
+      }
+    }
 
     if (dragState && dragState.kind === 'pet' && dragState.moved) {
       brain.head.x = dragState.x;
@@ -422,106 +556,302 @@
 
     if (sensors && now - lastScanTime > 150) {
       lastScanTime = now;
-      sensorSnapshot = sensors.scanInCone(brain, mouse, now);
+      sensorSnapshot = sensors.scanInCone(brain, mouse, now, worldActions);
     }
 
     // Cancel pending decision if user is typing near it
     if (pendingDecision && inputAvoidZone && pendingDecision.target && pendingDecision.target.center) {
       const c = pendingDecision.target.center;
       if (sensors && sensors.distToRect(c.x, c.y, inputAvoidZone) < 200) {
-        pendingDecision = null;
-        brain.activeTarget = null;
+        clearActiveGoal('input_avoid_zone');
       }
     }
 
-    // Two-phase action execution: wait until octopus reaches target (< 90 * S)
-    if (pendingDecision) {
+    // Two-phase action execution using live element bounds and distToRect (< 55 * S)
+    if (pendingDecision && !brain.exitingSide) {
       if (now >= pendingDecision.expiresAt) {
-        if (onnxBrain && pendingDecision.target) {
-          onnxBrain.markTargetCooldown(pendingDecision.target.el, now);
-        }
-        brain.activeTarget = null;
-        pendingDecision = null;
+        clearActiveGoal('timeout');
       } else {
         const tgt = pendingDecision.target;
-        const dist = tgt && tgt.center ? Math.hypot(tgt.center.x - brain.head.x, tgt.center.y - brain.head.y) : 999;
-        const instant = pendingDecision.action === 'hide' || pendingDecision.action === 'prank';
-        if (instant || dist < 90 * brain.S) {
-          if (worldActions) {
-            worldActions.executeDecision(pendingDecision, brain, sensorSnapshot, now);
+        let liveRect = tgt ? tgt.rect : null;
+        let targetInvalid = false;
+        let invalidReason = '';
+
+        if (tgt && tgt.el) {
+          if (!tgt.el.isConnected) {
+            targetInvalid = true;
+            invalidReason = 'el_disconnected';
+          } else {
+            const r = tgt.el.getBoundingClientRect();
+            if (r.width < 2 || r.height < 2 || r.right < 0 || r.bottom < 0 || r.left > brain.W || r.top > brain.H) {
+              targetInvalid = true;
+              invalidReason = 'out_of_viewport';
+            } else {
+              liveRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+              tgt.rect = liveRect;
+              tgt.center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            }
           }
-          pendingDecision = null;
+        } else if (tgt && tgt.trophy && Number.isFinite(tgt.trophy.x) && Number.isFinite(tgt.trophy.y)) {
+          const o = tgt.trophy;
+          liveRect = {
+            left: o.x - o.w / 2,
+            top: o.y - o.h / 2,
+            right: o.x + o.w / 2,
+            bottom: o.y + o.h / 2,
+            width: o.w,
+            height: o.h
+          };
+          tgt.rect = liveRect;
+          tgt.center = { x: o.x, y: o.y };
+        }
+
+        if (targetInvalid) {
+          clearActiveGoal(invalidReason || 'invalid_target');
+        } else {
+          // Pull brain.activeTarget to live reachable point on element
+          if (liveRect && pendingDecision.action !== 'hide' && pendingDecision.action !== 'prank') {
+            let tx, ty;
+            if (pendingDecision.action === 'observe') {
+              tx = Math.min(brain.W - 40 * brain.S, Math.max(40 * brain.S, liveRect.left + liveRect.width / 2));
+              ty = Math.min(brain.H - 40 * brain.S, Math.max(40 * brain.S, liveRect.top - 18 * brain.S));
+            } else {
+              const rRight = liveRect.right ?? (liveRect.left + liveRect.width);
+              const rBottom = liveRect.bottom ?? (liveRect.top + liveRect.height);
+              const cL = Math.max(40 * brain.S, liveRect.left);
+              const cR = Math.min(brain.W - 40 * brain.S, rRight);
+              const cT = Math.max(40 * brain.S, liveRect.top);
+              const cB = Math.min(brain.H - 40 * brain.S, rBottom);
+              tx = cL <= cR
+                ? Math.min(cR, Math.max(cL, brain.head.x))
+                : Math.min(brain.W - 40 * brain.S, Math.max(40 * brain.S, liveRect.left + liveRect.width / 2));
+              ty = cT <= cB
+                ? Math.min(cB, Math.max(cT, brain.head.y))
+                : Math.min(brain.H - 40 * brain.S, Math.max(40 * brain.S, liveRect.top + liveRect.height / 2));
+            }
+            if (brain.activeTarget) {
+              brain.activeTarget.x = tx;
+              brain.activeTarget.y = ty;
+            } else {
+              brain.setActiveTarget(tx, ty, Math.max(500, pendingDecision.expiresAt - now));
+            }
+          }
+
+          let dist = 999;
+          let centerDist = 999;
+          if (liveRect && sensors) {
+            dist = sensors.distToRect(brain.head.x, brain.head.y, liveRect);
+          } else if (tgt && tgt.center) {
+            dist = Math.hypot(tgt.center.x - brain.head.x, tgt.center.y - brain.head.y);
+          }
+          if (tgt && tgt.center) {
+            centerDist = Math.hypot(tgt.center.x - brain.head.x, tgt.center.y - brain.head.y);
+          }
+          const nowPerf = performance.now();
+          const elapsedNow = Math.max(0, Math.round(nowPerf - (pendingDecision.startedAt || nowPerf)));
+          const isApproachAction =
+            pendingDecision.action === 'touch' ||
+            pendingDecision.action === 'consume' ||
+            pendingDecision.action === 'kick' ||
+            pendingDecision.action === 'drag' ||
+            pendingDecision.action === 'stack';
+          const minApproachMs = isApproachAction ? ((pendingDecision.initialDist || 0) > 60 ? 220 : 120) : 0;
+          const contactReached = isApproachAction
+            ? (dist < 55 * brain.S && centerDist < Math.max(85 * brain.S, (liveRect ? Math.min(liveRect.width, liveRect.height) * 0.5 + 45 * brain.S : 85 * brain.S)) && elapsedNow >= minApproachMs)
+            : (dist < 55 * brain.S);
+          const instant = pendingDecision.action === 'hide' || pendingDecision.action === 'prank';
+          if (instant || contactReached) {
+            const doneDecision = pendingDecision;
+            pendingDecision = null;
+            brain.activeTarget = null;
+            brain.lastAbortReason = null;
+            if (worldActions) {
+              worldActions.executeDecision(doneDecision, brain, sensorSnapshot, now);
+            }
+            if (typeof petLog === 'function') {
+              petLog('target', 'target_done', {
+                goalId: doneDecision.goalId || null,
+                action: doneDecision.action,
+                target: doneDecision.domType || doneDecision.entityType || 'dom',
+                elapsedMs: Math.max(0, Math.round(performance.now() - (doneDecision.startedAt || performance.now())))
+              });
+            }
+          }
         }
       }
     }
 
-    // Manage activities vs ONNX turns (every 3rd choice yields to ONNX)
-    if (brain.state === 'спит' || brain.fear >= 0.2 || dragState) {
-      if (activities) activities.cancel();
-    } else if (activities && !pendingDecision && !inferInFlight) {
-      if (sensorSnapshot.playingVideo && (!activities.isActive(now) || activities.current.name !== 'look')) {
-        activities.markOnnxTurnDone();
-        activities.cancel();
+    // Step carrying dragged/stacked trophy to pet-chosen lair
+    const isCarrying = (!brain.exitingSide && worldActions) ? worldActions.stepCarry(brain, sensorSnapshot, now) : false;
+
+    const isPanting = now < (brain.pantUntil || 0);
+    const blockedForControl =
+      Boolean(brain.exitingSide) ||
+      brain.state === 'спит' ||
+      brain.state === 'бесится' ||
+      brain.state === 'обиделся' ||
+      brain.state === 'мимикрия' ||
+      brain.fear >= 0.2 ||
+      isPanting ||
+      dragState;
+
+    // Trigger browser mimicry when sulking or under high threat with a suitable nearby DOM target
+    if (
+      !brain.exitingSide &&
+      brain.state !== 'мимикрия' &&
+      brain.state !== 'спит' &&
+      brain.state !== 'бесится' &&
+      brain.fear < 0.7 &&
+      now >= (brain.mimicCooldownUntil || 0) &&
+      (brain.state === 'обиделся' || (brain.threat && brain.threat.danger >= 0.68)) &&
+      sensorSnapshot &&
+      Array.isArray(sensorSnapshot.targets) &&
+      sensorSnapshot.targets.length > 0
+    ) {
+      const mimicAllowed = new Set(['button', 'icon', 'image', 'heading']);
+      const cand = sensorSnapshot.targets.find((t) =>
+        t &&
+        mimicAllowed.has(t.domType) &&
+        !(t.traits && t.traits.isInput) &&
+        (!inputAvoidZone || !sensors || sensors.distToRect(t.center.x, t.center.y, inputAvoidZone) >= 140)
+      );
+      if (cand) {
+        clearActiveGoal('mimic_evade');
+        brain.enterMimic(cand, {
+          mode: 'browser',
+          reason: brain.state === 'обиделся' ? 'sulk' : 'danger',
+          danger: brain.threat ? brain.threat.danger : 0,
+          heat: brain.threat ? brain.threat.heat : 0,
+          now
+        });
       }
-      if (sensorSnapshot.targets.length === 0 && activities.shouldYieldToOnnx(now)) {
-        activities.markOnnxTurnDone();
-      }
-      if (!activities.isActive(now) && !activities.shouldYieldToOnnx(now)) {
-        activities.pickNext(brain, worldActions, sensorSnapshot, mouse, inputAvoidZone, now);
-      }
-      if (activities.isActive(now)) {
-        activities.step(brain, worldActions, sensorSnapshot, mouse, inputAvoidZone, now);
-      }
+    }
+
+    // Pure-executor activities + unified ONNX v3 evaluation
+    if (blockedForControl) {
+      if (activities) activities.cancel(brain);
+    } else if (activities && activities.isActive(now)) {
+      activities.step(brain, worldActions, sensorSnapshot, mouse, inputAvoidZone, now);
+    }
+
+    // ~3% chance of spontaneous zoomies during idle walk when bored & trusting
+    if (
+      !blockedForControl &&
+      !isCarrying &&
+      !pendingDecision &&
+      (!activities || !activities.isActive(now)) &&
+      !inputAvoidZone &&
+      brain.state === 'гуляет' &&
+      brain.boredom > 0.65 &&
+      brain.trust > 0.35 &&
+      Math.random() < 0.004
+    ) {
+      brain.startZoomies(now, undefined, inputAvoidZone);
     }
 
     if (
       onnxBrain &&
-      brain.state !== 'спит' &&
-      brain.fear < 0.2 &&
-      !dragState &&
+      sensors &&
+      !blockedForControl &&
+      !isCarrying &&
       (!activities || !activities.isActive(now)) &&
       !inferInFlight &&
       !pendingDecision &&
       (!worldActions || worldActions.isMemoryReady) &&
-      sensorSnapshot.targets.length > 0 &&
       now - lastInferTime > 650
     ) {
       lastInferTime = now;
       inferInFlight = true;
-      if (activities) activities.markOnnxTurnDone();
-      onnxBrain.evaluateTargets(sensorSnapshot.targets, brain, worldActions, { mouse, inputAvoidZone }).then((decision) => {
-        if (!isActive || !brain || !decision) return;
+      const myEpoch = decisionEpoch;
+      const candidates = sensors.buildUnifiedCandidates(sensorSnapshot, brain, worldActions, mouse, now);
+      onnxBrain.evaluateCandidates(candidates, brain, worldActions, {
+        mouse,
+        inputAvoidZone,
+        siteMood: sensorSnapshot.siteMood || 'general',
+        attentionCooldownUntil: activities ? activities.attentionCooldownUntil : 0,
+        vocab
+      }).then((decision) => {
+        if (!isActive || !brain || !decision || myEpoch !== decisionEpoch) return;
         const holdMs = 2800;
-        if (decision.action === 'rest' || decision.action === 'roll' || decision.action === 'chase' || decision.action === 'gift' || decision.action === 'look') {
-          if (activities) {
-            activities.current = {
-              name: decision.action,
-              until: performance.now() + 4500,
-              targetObj: decision.target && decision.target.trophy ? decision.target.trophy : null,
-              lookTarget: decision.target && !decision.target.trophy ? decision.target : (decision.target && decision.target.trophy ? { rect: decision.target.rect, center: decision.target.center } : null),
-              carried: null
-            };
+        const tgt = decision.target;
+        const nowRun = performance.now();
+        const goalId = ++goalSeq;
+        const isMultiStep =
+          decision.action === 'hoard' ||
+          decision.action === 'roll' ||
+          decision.action === 'chase' ||
+          decision.action === 'gift' ||
+          decision.action === 'seek_attention' ||
+          decision.action === 'rest' ||
+          (decision.action === 'observe' && tgt && (
+            tgt.entityType === 'trophy' ||
+            tgt.entityType === 'cursor' ||
+            tgt.entityType === 'lair' ||
+            tgt.domType === 'video' ||
+            tgt.domType === 'heading'
+          ));
+
+        if (isMultiStep && activities) {
+          if (tgt) {
+            brain.setLookTarget(tgt, 4000);
           }
+          activities.startActivity(
+            decision.action,
+            tgt,
+            brain,
+            worldActions,
+            sensorSnapshot,
+            mouse,
+            inputAvoidZone,
+            nowRun,
+            {
+              goalId,
+              action: decision.action,
+              predicted: decision.predicted,
+              features24: decision.features24,
+              domType: decision.domType || (tgt ? tgt.domType : null),
+              labelText: tgt ? (tgt.labelText || '') : ''
+            }
+          );
           return;
         }
-        if (!decision.target) return;
-        const tgt = decision.target;
+
+        if (!tgt) return;
         if (decision.action === 'hide') {
-          const home = brain.getHomeZone();
+          const home = brain.lair || brain.chooseLair(sensorSnapshot, inputAvoidZone);
           brain.setActiveTarget(home.x, home.y, holdMs);
+          brain.setLookTarget({ x: home.x, y: home.y }, holdMs);
         } else if (decision.action === 'observe') {
+          if (tgt.domType === 'heading' && typeof brain.startObserveSweep === 'function') {
+            brain.startObserveSweep(tgt, holdMs + 1500);
+          }
           brain.setActiveTarget(
             tgt.rect.left + tgt.rect.width / 2,
             Math.max(40 * brain.S, tgt.rect.top - 18 * brain.S),
             holdMs
           );
+          brain.setLookTarget(tgt, holdMs + 1500);
         } else {
           brain.setActiveTarget(tgt.center.x, tgt.center.y, holdMs);
+          brain.setLookTarget(tgt, holdMs + 1000);
         }
+        const nowDecision = performance.now();
+        const initialDist = tgt.center ? Math.round(Math.hypot(tgt.center.x - brain.head.x, tgt.center.y - brain.head.y)) : 0;
         pendingDecision = {
           ...decision,
-          expiresAt: performance.now() + holdMs
+          goalId,
+          initialDist,
+          startedAt: nowDecision,
+          expiresAt: nowDecision + holdMs
         };
+        if (typeof petLog === 'function') {
+          petLog('target', 'target_set', {
+            goalId,
+            action: decision.action,
+            target: decision.domType || decision.entityType || 'dom',
+            dist: initialDist
+          });
+        }
       }).finally(() => {
         inferInFlight = false;
       });
@@ -533,23 +863,40 @@
       worldActions.flushMemory(false, isActive);
     }
 
+    if (vocab && now - lastVocabDecayAt > 60000) {
+      lastVocabDecayAt = now;
+      const curPath = window.location.pathname || '';
+      if (curPath !== lastPath) {
+        lastPath = curPath;
+        vocab.ingestPageContext(sensors ? sensors.isDomainBlocked() : false);
+      }
+      vocab.decay(Date.now());
+      brain.ensurePhase(vocab);
+      vocab.save(false);
+    }
+
     if (window.PetObjects && worldActions && Array.isArray(worldActions.trophies)) {
-      window.PetObjects.step(worldActions.trophies, dt, brain.W, brain.H, brain.head, now);
+      window.PetObjects.step(worldActions.trophies, dt, brain.W, brain.H, brain.head, now, brain.lair);
+      const activeActName = activities && activities.isActive(now) && activities.current ? activities.current.name : '';
+      const skipAutoKickActivity = activeActName === 'hoard' || activeActName === 'gift';
+
       for (const o of worldActions.trophies) {
         if (o.held) continue;
-        if (Math.hypot(o.x - brain.head.x, o.y - brain.head.y) < 40 * brain.S) {
-          if (o.alive && o.restTimer > 0) {
-            // Caught exhausted living trophy
-            o.restTimer = 0;
-            o.tired = 0;
-            o.vx = brain.head.vx * 3 + (o.x - brain.head.x) * 4;
-            o.vy = -140;
-            brain.boredom = Math.max(0, brain.boredom - 0.12);
-          } else if (!o.alive) {
-            o.towerBase = null;
-            o.vx = brain.head.vx * 4 + (o.x - brain.head.x) * 3;
-            o.vy = -200;
-          }
+        const d = Math.hypot(o.x - brain.head.x, o.y - brain.head.y);
+        if (o.alive && o.restTimer > 0 && d < 52 * brain.S) {
+          // Caught exhausted living trophy
+          o.restTimer = 0;
+          o.tired = 0;
+          o.vx = brain.head.vx * 3 + (o.x - brain.head.x) * 4;
+          o.vy = -140;
+          brain.boredom = Math.max(0, brain.boredom - 0.12);
+        } else if (!o.alive && !skipAutoKickActivity && (!o.inLair || brain.state === 'бесится') && d < 40 * brain.S) {
+          o.inLair = false;
+          o.restX = null;
+          o.restY = null;
+          o.towerBase = null;
+          o.vx = brain.head.vx * 4 + (o.x - brain.head.x) * 3;
+          o.vy = -200;
         }
       }
       worldActions.checkPairCollisions(brain, now);
@@ -567,10 +914,12 @@
     body.draw(now / 1000, mouse, {
       enabled: showVision,
       targets: sensorSnapshot.targets,
+      siteMood: sensorSnapshot.siteMood || 'general',
       inputAvoidZone: inputAvoidZone || sensorSnapshot.inputAvoidZone,
       scanMs: sensorSnapshot.scanMs || 0,
       decisionInfo: onnxBrain ? onnxBrain.lastDecisionInfo : null,
       activityName: activities && activities.isActive(now) ? activities.getLabel() : '',
+      lair: brain.lair,
       trophies: worldActions ? worldActions.trophies : [],
       effects: worldActions ? worldActions.effects : []
     });
@@ -612,10 +961,21 @@
 
     // Explicit shoo gesture: 2+ fast back-and-forth waves near head within 1s
     if (brain && brain.recordShooSample(dx, mouse.speed, e.clientX, e.clientY, mouse.last)) {
-      if (worldActions) worldActions.penalizeIntentOrRecent(pendingDecision, 'shoo', mouse.last);
-      pendingDecision = null;
+      if (worldActions) {
+        worldActions.cancelCarry();
+        worldActions.penalizeIntentOrRecent(getActiveIntent(mouse.last), 'shoo', mouse.last);
+      }
+      clearActiveGoal('shooed_by_user');
       syncToBackground();
       return;
+    }
+
+    if (brain && brain.state === 'мимикрия') {
+      const near = Math.hypot(e.clientX - brain.head.x, e.clientY - brain.head.y);
+      if (near < 48 * brain.S && mouse.speed > 4) {
+        brain.revealMimic('revealed', mouse.last);
+        syncToBackground();
+      }
     }
 
     if (brain && worldActions && mouse.last - lastPetFeedbackTime > 1500) {
@@ -637,7 +997,11 @@
 
     if (e.altKey) {
       brain.spawnFood(e.clientX, e.clientY);
+      brain.revealMimic('treat_lure', mouse.last);
       if (worldActions) worldActions.recordUserInteraction('feed', brain, mouse.last);
+      syncToBackground();
+    } else if (brain.state === 'мимикрия' && brain.isHeadHit(e.clientX, e.clientY)) {
+      brain.revealMimic('revealed', mouse.last);
       syncToBackground();
     }
   }
@@ -646,8 +1010,22 @@
   window.addEventListener('pointerdown', onPointerDown, { passive: true });
   window.addEventListener('resize', resizeCanvas, { passive: true });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && isActive && worldActions) {
-      worldActions.flushMemory(true, true);
+    const now = performance.now();
+    if (document.hidden) {
+      hiddenAt = now;
+      if (isActive && worldActions) {
+        worldActions.flushMemory(true, true);
+      }
+    } else if (isActive && brain && brain.state !== 'спит' && hiddenAt > 0 && now - hiddenAt > 15000) {
+      hiddenAt = 0;
+      brain.head.vy -= 38;
+      const lookPt = mouse.x > -900 ? mouse : { x: brain.W / 2, y: brain.H / 2 };
+      brain.setLookTarget(lookPt, 2000);
+      if (brain.trust > 0.3) {
+        brain.showBubble('👀', 1500, now);
+      }
+    } else {
+      hiddenAt = 0;
     }
   });
 
@@ -657,22 +1035,67 @@
       startPet(msg.entry, msg.petState);
       sendResponse({ ok: true });
       return false;
+    } else if (msg.type === 'PET_EXIT') {
+      if (isActive && brain) {
+        if (exitTimer) {
+          clearTimeout(exitTimer);
+          exitTimer = null;
+        }
+        clearActiveGoal('pet_exit');
+        if (worldActions) worldActions.cancelCarry();
+        if (typeof petLog === 'function') {
+          petLog('tabs', 'pet_exit', {
+            side: msg.side || 'right',
+            x: Math.round(brain.head.x),
+            y: Math.round(brain.head.y)
+          });
+        }
+        brain.startExit(msg.side || 'right');
+        exitTimer = setTimeout(() => {
+          exitTimer = null;
+          stopPet();
+        }, 950);
+        sendResponse({ ok: true });
+      } else {
+        sendResponse({ ok: false });
+      }
+      return false;
     } else if (msg.type === 'PET_LEAVE') {
       stopPet();
     } else if (msg.type === 'VISION_TOGGLE') {
       showVision = Boolean(msg.showVision);
+    } else if (msg.type === 'SET_CUSTOMIZATION') {
+      if (brain) {
+        brain.applyCustomization({
+          presetId: msg.presetId,
+          accessoryId: msg.accessoryId,
+          temperament: msg.temperament
+        });
+        syncToBackground();
+      }
     } else if (msg.type === 'RESET_MEMORY') {
-      pendingDecision = null;
+      clearActiveGoal('reset_memory');
       if (worldActions) worldActions.resetMemory(false);
+      if (vocab) vocab.reset();
+      if (brain) {
+        brain.phase = null;
+        brain.ensurePhase(vocab);
+      }
     }
   });
 
   // Notify background that this tab's content script is ready
-  chrome.runtime.sendMessage({ type: 'CONTENT_READY' }, (res) => {
-    if (chrome.runtime.lastError) return;
-    if (res && res.active) {
-      if (typeof res.showVision === 'boolean') showVision = res.showVision;
-      startPet(res.entry, res.petState);
-    }
-  });
+  if (isContextValid()) {
+    try {
+      chrome.runtime.sendMessage({ type: 'CONTENT_READY' }, (res) => {
+        try {
+          if (!isContextValid() || chrome.runtime.lastError) return;
+          if (res && res.active) {
+            if (typeof res.showVision === 'boolean') showVision = res.showVision;
+            startPet(res.entry, res.petState);
+          }
+        } catch {}
+      });
+    } catch {}
+  }
 })();

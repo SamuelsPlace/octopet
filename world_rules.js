@@ -84,6 +84,38 @@
         pain = 0.05 + d * 0.2;
         curiosity = 0.3;
         break;
+      case 'hoard':
+        build = clamp01(0.5 + s * 0.25 + (1 - w) * 0.2);
+        pain = 0.02;
+        curiosity = 0.3;
+        break;
+      case 'roll':
+        play = clamp01(0.4 + l * 0.3 + (1 - w) * 0.25);
+        pain = 0.03;
+        curiosity = 0.25;
+        break;
+      case 'chase':
+        play = clamp01(0.55 + l * 0.35);
+        pain = 0.03;
+        curiosity = 0.35;
+        break;
+      case 'gift':
+        play = 0.45;
+        pain = 0.04;
+        curiosity = 0.3;
+        break;
+      case 'seek_attention':
+        play = 0.5;
+        pain = 0.04;
+        curiosity = 0.35;
+        break;
+      case 'rest':
+        nourish = 0.2;
+        play = 0.15;
+        build = 0.1;
+        pain = 0.01;
+        curiosity = 0.15;
+        break;
     }
 
     return [
@@ -97,7 +129,7 @@
 
   function featureDistance(fA, fB) {
     let sum = 0;
-    const len = Math.min(17, fA.length, fB.length);
+    const len = Math.min(24, fA.length, fB.length);
     for (let i = 0; i < len; i++) {
       const diff = (fA[i] || 0) - (fB[i] || 0);
       sum += diff * diff;
@@ -109,7 +141,7 @@
    * Adjust predicted 5-outcome vector using k-NN average error from memory,
    * and compute novelty bonus k / (1 + similarCount).
    */
-  function adjustOutcomeWithMemory(features17, action, predicted5, memoryBuffer, kNovelty = 0.35) {
+  function adjustOutcomeWithMemory(features24, action, predicted5, memoryBuffer, kNovelty = 0.35) {
     const adjusted = [
       predicted5[0] || 0,
       predicted5[1] || 0,
@@ -128,9 +160,9 @@
 
     for (let i = 0; i < memoryBuffer.length; i++) {
       const rec = memoryBuffer[i];
-      const recFeat = rec && (rec.features17 || rec.features16);
+      const recFeat = rec && (rec.features24 || rec.features17 || rec.features16);
       if (!recFeat) continue;
-      const dist = featureDistance(features17, recFeat);
+      const dist = featureDistance(features24, recFeat);
       if (dist < 0.18) {
         similarCount += 1;
       }

@@ -1,3 +1,16 @@
-ml/.venv/
-ml/node_modules/
+# Multiplayer prototype & training pipelines
+octonyx-local/
+ml/
+
+# Old models, drafts & tests
+models/pet_brain_v2.onnx
+archive/
+tests/
+*.log
+*.zip
+
+# Dependencies & system files
+node_modules/
+.venv/
 .DS_Store
+Thumbs.db

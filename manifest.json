@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "Octopus Pet",
-  "version": "0.3.0",
-  "description": "Визуальный питомец-осьминог, живущий поверх веб-страниц.",
+  "name": "Octopet: Local AI Friend",
+  "short_name": "Octopet",
+  "version": "1.0.0",
+  "description": "A local AI octopus companion powered by an in-browser ONNX neural network that lives and interacts across your web pages.",
   "permissions": [
-    "activeTab",
     "tabs",
     "storage",
     "scripting",
-    "offscreen"
+    "offscreen",
+    "alarms"
   ],
   "host_permissions": [
     "http://*/*",
@@ -20,7 +21,8 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "models/pet_brain_v2.onnx",
+        "models/pet_brain_v3.onnx",
+        "models/pet_brain_v3_schema.json",
         "lib/ort/*"
       ],
       "matches": ["<all_urls>"]
@@ -31,7 +33,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Octopus Pet",
+    "default_title": "Octopet: Local AI Friend",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -47,6 +49,9 @@
     {
       "matches": ["<all_urls>"],
       "js": [
+        "debug_log.js",
+        "archetypes.js",
+        "vocab.js",
         "sensors.js",
         "world_rules.js",
         "onnx_brain.js",

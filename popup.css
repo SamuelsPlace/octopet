@@ -1,7 +1,7 @@
 body {
   margin: 0;
   padding: 12px;
-  width: 260px;
+  width: 292px;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 13px;
   color: #1e293b;
@@ -106,4 +106,89 @@ body {
   font-size: 11px;
   color: #64748b;
   text-align: center;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.section-title {
+  font-weight: 700;
+  font-size: 12px;
+  color: #0f172a;
+}
+
+.sub-label {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.chip-like {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.chip-fear {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.chip-word {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.pill-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pill-btn {
+  flex: 1 1 auto;
+  padding: 4px 7px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pill-btn:hover {
+  background: #e2e8f0;
+}
+
+.pill-btn.active {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+
+.pill-grid-acc .pill-btn {
+  padding: 4px 5px;
+  font-size: 11px;
 }

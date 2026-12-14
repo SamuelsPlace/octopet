@@ -1,10 +1,14 @@
-// offscreen.js — Single browser-wide ONNX Runtime Web session for pet_brain_v2.onnx
+// offscreen.js — Single browser-wide ONNX Runtime Web session for pet_brain_v3.onnx
 
-const ACTIONS = ['touch', 'consume', 'kick', 'drag', 'stack', 'observe', 'hide', 'prank'];
+const ACTIONS = [
+  'touch', 'consume', 'kick', 'drag', 'stack', 'observe', 'hide', 'prank',
+  'hoard', 'roll', 'chase', 'gift', 'seek_attention', 'rest'
+];
 const CONCEPTS = [
   'sand', 'stone', 'twig', 'rope', 'nut', 'fruit', 'berry',
   'screen', 'bubble', 'thorn', 'toy', 'burrow', 'cliff', 'hot_crumb'
 ];
+const INPUT_DIM = 50;
 
 let session = null;
 let initPromise = null;
@@ -23,11 +27,12 @@ async function ensureSession() {
     try {
       if (typeof ort === 'undefined') {
         lastInitError = 'ort.min.js не загружен';
+        if (typeof petLog === 'function') petLog('onnx', 'init_error', { error: lastInitError });
         return null;
       }
       ort.env.wasm.wasmPaths = chrome.runtime.getURL('lib/ort/');
       ort.env.wasm.numThreads = 1;
-      const modelUrl = chrome.runtime.getURL('models/pet_brain_v2.onnx');
+      const modelUrl = chrome.runtime.getURL('models/pet_brain_v3.onnx');
       session = await ort.InferenceSession.create(modelUrl, {
         executionProviders: ['wasm']
       });
@@ -35,7 +40,7 @@ async function ensureSession() {
       return session;
     } catch (err) {
       lastInitError = (err && err.message) ? err.message : String(err);
-      console.warn('[OctopusPet Offscreen] ONNX init failed:', lastInitError);
+      if (typeof petLog === 'function') petLog('onnx', 'init_error', { error: lastInitError });
       return null;
     } finally {
       initPromise = null;
@@ -45,7 +50,33 @@ async function ensureSession() {
   return initPromise;
 }
 
-async function evaluateBatch(featuresList, brainState, actionBiases, lastAction) {
+function softmax14(logits, offset) {
+  let maxLogit = -Infinity;
+  for (let c = 0; c < 14; c++) {
+    const val = logits[offset + c];
+    if (val > maxLogit) maxLogit = val;
+  }
+  let sum = 0;
+  let maxProb = -1;
+  let maxIdx = 0;
+  const exps = new Array(14);
+  for (let c = 0; c < 14; c++) {
+    const e = Math.exp(logits[offset + c] - maxLogit);
+    exps[c] = e;
+    sum += e;
+  }
+  const safeSum = sum > 0 ? sum : 1;
+  for (let c = 0; c < 14; c++) {
+    const p = exps[c] / safeSum;
+    if (p > maxProb) {
+      maxProb = p;
+      maxIdx = c;
+    }
+  }
+  return { maxProb, maxIdx };
+}
+
+async function evaluateBatch(featuresList) {
   if (!Array.isArray(featuresList) || featuresList.length === 0) {
     return { ok: false, error: 'нет целей' };
   }
@@ -55,54 +86,38 @@ async function evaluateBatch(featuresList, brainState, actionBiases, lastAction)
   }
 
   const N = featuresList.length;
-  const A = ACTIONS.length;
-  const F = 25;
-  const inputDim = F + A; // 33
-  const batch = new Float32Array(N * A * inputDim);
+  const A = ACTIONS.length; // 14
+  const batch = new Float32Array(N * INPUT_DIM);
 
   for (let i = 0; i < N; i++) {
     const feat = featuresList[i] || [];
-    for (let a = 0; a < A; a++) {
-      const rowOffset = (i * A + a) * inputDim;
-      for (let f = 0; f < F; f++) {
-        batch[rowOffset + f] = feat[f] ?? 0;
-      }
-      batch[rowOffset + F + a] = 1.0;
+    const rowOffset = i * INPUT_DIM;
+    for (let f = 0; f < INPUT_DIM; f++) {
+      batch[rowOffset + f] = Number.isFinite(feat[f]) ? feat[f] : 0;
     }
   }
 
   try {
     const inputName = sess.inputNames[0] || 'x';
-    const tensor = new ort.Tensor('float32', batch, [N * A, inputDim]);
+    const tensor = new ort.Tensor('float32', batch, [N, INPUT_DIM]);
     const results = await sess.run({ [inputName]: tensor });
 
-    const conceptOut = results.concept_14 || results[sess.outputNames[0]];
-    const outcomeOut = results.outcome_5 || results[sess.outputNames[1]];
-    const cData = conceptOut.data;
+    const outcomeOut = results.outcomes || results[sess.outputNames[0]];
+    const conceptOut = results.concept_logits || results[sess.outputNames[1]];
     const oData = outcomeOut.data;
+    const cData = conceptOut.data;
 
-    const perTarget = [];
-    let bestOverall = null;
+    const perCandidate = [];
 
     for (let i = 0; i < N; i++) {
-      const cOffset = i * A * 14;
-      let maxProb = -1;
-      let maxIdx = 0;
-      for (let c = 0; c < 14; c++) {
-        const p = cData[cOffset + c];
-        if (p > maxProb) {
-          maxProb = p;
-          maxIdx = c;
-        }
-      }
-
+      const { maxProb, maxIdx } = softmax14(cData, i * 14);
       const isMystery = maxProb < 0.75;
       const conceptLabel = isMystery ? 'mystery' : (CONCEPTS[maxIdx] || 'mystery');
 
-      const outcomes8 = [];
+      const outcomes14 = [];
       for (let a = 0; a < A; a++) {
         const oOffset = (i * A + a) * 5;
-        outcomes8.push([
+        outcomes14.push([
           oData[oOffset + 0],
           oData[oOffset + 1],
           oData[oOffset + 2],
@@ -111,27 +126,27 @@ async function evaluateBatch(featuresList, brainState, actionBiases, lastAction)
         ]);
       }
 
-      perTarget.push({
+      perCandidate.push({
         concept: conceptLabel,
         confidence: maxProb,
-        outcomes8
+        outcomes14
       });
     }
 
     return {
       ok: true,
-      perTarget
+      perCandidate
     };
   } catch (err) {
     const msg = (err && err.message) ? err.message : String(err);
-    console.warn('[OctopusPet Offscreen] Inference error:', msg);
+    if (typeof petLog === 'function') petLog('onnx', 'eval_error', { error: msg, batchSize: N });
     return { ok: false, error: msg };
   }
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'OFFSCREEN_EVALUATE') {
-    evaluateBatch(msg.featuresList, msg.brainState, msg.actionBiases, msg.lastAction)
+    evaluateBatch(msg.featuresList)
       .then((result) => sendResponse(result))
       .catch(() => sendResponse(null));
     return true;

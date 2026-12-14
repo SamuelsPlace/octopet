@@ -31,6 +31,26 @@
       </div>
     </div>
 
+    <div class="section">
+      <div class="section-title">Характер и образ</div>
+      <div class="row">
+        <span class="label">Настроение:</span>
+        <span id="mood-info" class="value">—</span>
+      </div>
+      <div class="row">
+        <span class="label">Фаза:</span>
+        <span id="phase-info" class="value">—</span>
+      </div>
+      <div id="affinities-chips" class="chips-wrap"></div>
+      <div id="vocab-chips" class="chips-wrap"></div>
+
+      <div class="sub-label">Характер</div>
+      <div id="preset-group" class="pill-grid"></div>
+
+      <div class="sub-label">Аксессуар</div>
+      <div id="accessory-group" class="pill-grid pill-grid-acc"></div>
+    </div>
+
     <button id="call-btn" class="btn">Позвать сюда</button>
     <button id="reset-btn" class="btn btn-secondary">Сбросить память пета</button>
 
@@ -44,8 +64,14 @@
       <input type="checkbox" id="vision-toggle">
     </label>
 
+    <label id="debug-log-row" class="toggle-row">
+      <span>Дебаг-логи в консоль</span>
+      <input type="checkbox" id="debug-log-toggle">
+    </label>
+
     <div class="hint">Alt + Клик — бросить еду · Клик по голове — испугать</div>
   </div>
+  <script src="debug_log.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

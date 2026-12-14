@@ -10,6 +10,12 @@ class OctopusBody {
     this.brain = brain;
     this.N = 12;
     this.LINE = '#3a1f24';
+    this._lastT = 0;
+
+    this.nextBlinkAt = performance.now() + 2000 + Math.random() * 4000;
+    this.blinkUntil = 0;
+    this.doubleBlinkQueued = false;
+    this.prevFear = brain.fear || 0;
 
     this.arms = Array.from({ length: 8 }, (_, i) => ({
       i,
@@ -18,6 +24,14 @@ class OctopusBody {
         y: brain.head.y + j * (8 * brain.S)
       }))
     }));
+  }
+
+  getMoodPace() {
+    const name = this.brain && this.brain.mood ? this.brain.mood.name : 'спокойное';
+    if (name === 'игривое') return 1.25;
+    if (name === 'ленивое') return 0.65;
+    if (name === 'подозрительное') return 0.85;
+    return 1.0;
   }
 
   resetArmsToHead() {
@@ -31,11 +45,15 @@ class OctopusBody {
   }
 
   physics(t, mouse) {
+    this._lastT = t;
     const b = this.brain;
     const S = b.S;
     const SEG = 8 * S;
-    const calm = b.state === 'спит' ? 0.3 : 1;
-    const target = b.food[0] || b.activeTarget || null;
+    const calm = b.state === 'спит' ? 0.3 : (b.state === 'обиделся' ? 0.45 : 1);
+    const pace = this.getMoodPace();
+    const lookPt = b.lookTarget ? b.resolveLookPoint(b.lookTarget) : null;
+    const target = b.food[0] || b.activeTarget || lookPt || null;
+    const waveArmIdx = b.waveAttention ? (mouse && mouse.x >= b.head.x ? 7 : 0) : -1;
 
     this.arms.forEach((a) => {
       const i = a.i;
@@ -44,24 +62,32 @@ class OctopusBody {
       p[0].x = b.head.x + side * 44 * S;
       p[0].y = b.head.y + 20 * S;
 
+      const isWavingArm = i === waveArmIdx;
       const reach =
+        !isWavingArm &&
         target &&
         (i === 3 || i === 4 || (i === 1 && target.x < b.head.x) || (i === 6 && target.x > b.head.x)) &&
         Math.hypot(target.x - b.head.x, target.y - b.head.y) < 190 * S;
 
       for (let j = 1; j < this.N; j++) {
         const u = j / this.N;
-        const ang =
-          Math.PI / 2 -
-          side * 0.9 +
-          side * u * u * 1.4 +
-          Math.sin(t * 1.8 * calm + i * 1.7 - j * 0.55) * u * 0.9 * calm;
+        let ang;
+        if (isWavingArm) {
+          const waveSign = i === 0 ? -1 : 1;
+          ang = -Math.PI / 2 + waveSign * (0.65 + u * 0.35) + Math.sin(t * 9 - j * 0.35) * 0.48 * u;
+        } else {
+          ang =
+            Math.PI / 2 -
+            side * 0.9 +
+            side * u * u * 1.4 +
+            Math.sin(t * 1.8 * calm * pace + i * 1.7 - j * 0.55) * u * 0.9 * calm;
+        }
         const q = p[j];
         const prev = p[j - 1];
-        const k = reach ? 0.04 : 0.12;
+        const k = isWavingArm ? 0.25 : (reach ? 0.04 : 0.12);
 
         q.x += (prev.x + Math.cos(ang) * SEG - q.x) * k;
-        q.y += (prev.y + Math.sin(ang) * SEG - q.y) * k + 0.3 * S;
+        q.y += (prev.y + Math.sin(ang) * SEG - q.y) * k + (isWavingArm ? -0.15 * S : 0.3 * S);
 
         if (reach) {
           q.x += (target.x - q.x) * u * u * 0.12;
@@ -77,7 +103,17 @@ class OctopusBody {
 
   skin(l, a = 1) {
     const b = this.brain;
-    return `hsla(${(b.hue + 360) % 360},${b.state === 'спит' ? 35 : 65}%,${l}%,${a})`;
+    const moodCfg = typeof b.getMoodConfig === 'function' ? b.getMoodConfig() : { satBias: 0 };
+    const moodName = b.mood ? b.mood.name : 'спокойное';
+    const baseSat = b.state === 'спит' ? 35 : 65;
+    const sulkBias = b.state === 'обиделся' ? -18 : 0;
+    const pulseFreq =
+      moodName === 'игривое' ? 3.2 :
+      (moodName === 'подозрительное' ? 2.2 : (moodName === 'ленивое' ? 0.9 : 1.5));
+    const pulse = b.state === 'спит' ? 0 : Math.sin((this._lastT || 0) * pulseFreq) * 4;
+    const minSat = b.state === 'обиделся' ? 20 : 25;
+    const sat = Math.min(85, Math.max(minSat, baseSat + (moodCfg.satBias || 0) + sulkBias + pulse));
+    return `hsla(${(b.hue + 360) % 360},${sat.toFixed(1)}%,${l}%,${a})`;
   }
 
   circle(a, b, r, col) {
@@ -170,16 +206,17 @@ class OctopusBody {
     if (Array.isArray(debugVision.targets)) {
       x.font = '600 11px system-ui, -apple-system, sans-serif';
       for (const item of debugVision.targets) {
-        const { rect, archetype, temp, concept, action, mediaType } = item;
+        const { rect, archetype, domType, temp, concept, action, mediaType } = item;
         const isHot = temp === 'hot';
         x.strokeStyle = isHot ? 'rgba(249, 115, 22, 0.9)' : 'rgba(250, 204, 21, 0.85)';
         x.lineWidth = isHot ? 1.75 : 1.25;
         x.strokeRect(rect.left, rect.top, rect.width, rect.height);
 
-        const baseName = concept || archetype;
+        const baseName = domType && domType !== 'generic' ? domType : (concept || archetype);
         const mediaPart = mediaType && mediaType !== 'none' ? ` [${mediaType}]` : '';
         const actionPart = action ? ` → ${action}` : '';
-        const label = isHot ? `${baseName}${mediaPart}${actionPart} 🔥` : `${baseName}${mediaPart}${actionPart}`;
+        const phaseStar = item.features && item.features[27] > 0.5 ? ' ★' : '';
+        const label = isHot ? `${baseName}${mediaPart}${actionPart}${phaseStar} 🔥` : `${baseName}${mediaPart}${actionPart}${phaseStar}`;
         const tw = x.measureText(label).width + 8;
         const lx = rect.left;
         const ly = Math.max(14, rect.top - 3);
@@ -190,13 +227,33 @@ class OctopusBody {
       }
     }
 
-    // Decision diagnostics HUD (source, reason, target, action, score, scanMs, top 3 candidates)
+    // Draw pet-chosen lair marker in debug mode
+    if (debugVision.lair && Number.isFinite(debugVision.lair.x) && Number.isFinite(debugVision.lair.y)) {
+      x.save();
+      x.strokeStyle = 'rgba(74, 222, 128, 0.75)';
+      x.lineWidth = 1.5;
+      x.setLineDash([4, 4]);
+      x.beginPath();
+      x.arc(debugVision.lair.x, debugVision.lair.y, 26 * S, 0, Math.PI * 2);
+      x.stroke();
+      x.setLineDash([]);
+      x.fillStyle = 'rgba(74, 222, 128, 0.9)';
+      x.font = '600 10px system-ui, -apple-system, sans-serif';
+      x.textAlign = 'center';
+      x.fillText('логово', debugVision.lair.x, debugVision.lair.y - 30 * S);
+      x.restore();
+    }
+
+    // Decision diagnostics HUD (source, siteMood, mood, target, action, score, scanMs, top 3 candidates)
     const info = debugVision.decisionInfo;
+    const isOnnx = info && (info.source === 'ONNX v3' || info.source === 'ONNX');
     const scanText = `Скан: ${(debugVision.scanMs || 0).toFixed(1)} мс | Целей: ${(debugVision.targets || []).length}`;
+    const siteMoodVal = debugVision.siteMood || (info && info.siteMood) || 'general';
+    const moodText = `Настроение: ${b.mood ? b.mood.name : 'спокойное'} | Сайт: ${siteMoodVal}`;
     const activityText = debugVision.activityName ? `Занятие: ${debugVision.activityName}` : '';
     const line1 = info
-      ? (info.source === 'ONNX'
-        ? 'Источник: ONNX'
+      ? (isOnnx
+        ? `Источник: ${info.source}`
         : `Источник: эвристика (${info.reason || 'фолбэк'})`)
       : 'Источник: ожидание...';
     const line2 = info
@@ -210,6 +267,7 @@ class OctopusBody {
     x.font = '600 11px system-ui, -apple-system, sans-serif';
     let maxW = Math.max(
       x.measureText(line1).width,
+      x.measureText(moodText).width,
       x.measureText(line2).width,
       line3 ? x.measureText(line3).width : 0,
       activityText ? x.measureText(activityText).width : 0
@@ -218,15 +276,18 @@ class OctopusBody {
       maxW = Math.max(maxW, x.measureText(tl).width);
     }
     const boxW = maxW + 16;
-    const baseLines = (line3 ? 3 : 2) + (activityText ? 1 : 0) + topLines.length;
+    const baseLines = (line3 ? 4 : 3) + (activityText ? 1 : 0) + topLines.length;
     const boxH = baseLines * 15 + 10;
     x.fillStyle = 'rgba(15, 23, 42, 0.84)';
     x.beginPath();
     x.roundRect(10, 10, boxW, boxH, 6);
     x.fill();
     let curY = 24;
-    x.fillStyle = info && info.source === 'ONNX' ? '#38bdf8' : '#fbbf24';
+    x.fillStyle = isOnnx ? '#38bdf8' : '#fbbf24';
     x.fillText(line1, 18, curY);
+    curY += 15;
+    x.fillStyle = '#e879f9';
+    x.fillText(moodText, 18, curY);
     curY += 15;
     x.fillStyle = '#f8fafc';
     x.fillText(line2, 18, curY);
@@ -251,9 +312,12 @@ class OctopusBody {
   }
 
   draw(t, mouse, debugVision) {
+    this._lastT = t;
+    const nowMs = t * 1000;
     const x = this.ctx;
     const b = this.brain;
     const S = b.S;
+    const pace = this.getMoodPace();
 
     x.clearRect(0, 0, b.W, b.H);
     try {
@@ -267,7 +331,11 @@ class OctopusBody {
       for (const tr of debugVision.trophies) {
         x.save();
         x.translate(tr.x, tr.y);
-        x.rotate(tr.rot || 0);
+        x.rotate(tr.angle ?? tr.rot ?? 0);
+        const sq = tr.squash || 0;
+        if (sq !== 0) {
+          x.scale(1 + sq, Math.max(0.55, 1 - sq));
+        }
         if (tr.kind === 'image' && tr.img && tr.img.complete && tr.img.naturalWidth > 0) {
           x.drawImage(tr.img, -tr.w / 2, -tr.h / 2, tr.w, tr.h);
         } else {
@@ -310,7 +378,7 @@ class OctopusBody {
     b.ink.forEach((k) => {
       this.circle(k.x, k.y, k.r, `rgba(25,15,45,${k.a})`);
       k.r += 0.4 * S;
-      k.a -= 0.006;
+      k.a -= (k.fade || 0.006);
     });
 
     // Back tentacles
@@ -327,25 +395,36 @@ class OctopusBody {
         }
       });
 
-    // Mantle (head) with breathing & lean
-    const breathe = 1 + Math.sin(t * (b.state === 'спит' ? 1.2 : 2.5)) * 0.035;
+    // Mantle (head) with breathing (faster/deeper when panting) & lean
+    const isPanting = nowMs < (b.pantUntil || 0) && b.state !== 'прячется' && b.state !== 'спит';
+    const breatheFreq = b.state === 'спит' ? 1.2 : (isPanting ? 2.5 * 2.5 : 2.5 * pace);
+    const breatheAmp = isPanting ? 0.06 : 0.035;
+    const breathe = 1 + Math.sin(t * breatheFreq) * breatheAmp;
     const lean = Math.max(-0.35, Math.min(0.35, b.head.vx * 0.004));
 
+    const isMimic = b.state === 'мимикрия';
     x.save();
+    if (isMimic) {
+      x.globalAlpha = 0.42 + Math.sin(t * 7) * 0.04;
+    }
     x.translate(b.head.x, b.head.y);
     x.scale(S, S);
-    x.rotate(lean);
-    x.scale(1 / breathe, breathe);
+    x.rotate(lean + (isMimic ? Math.sin(t * 14) * 0.025 : 0));
+    x.scale(isMimic ? 1.06 / breathe : 1 / breathe, isMimic ? 0.88 * breathe : breathe);
 
     x.fillStyle = this.skin(72);
     x.strokeStyle = this.LINE;
-    x.lineWidth = 5;
+    x.lineWidth = isMimic ? 3.5 : 5;
+    if (isMimic) {
+      x.setLineDash([6, 4]);
+    }
     x.beginPath();
     x.moveTo(-54, 28);
     x.bezierCurveTo(-100, -100, 100, -100, 54, 28);
     x.bezierCurveTo(32, 48, -32, 48, -54, 28);
     x.fill();
     x.stroke();
+    x.setLineDash([]);
 
     // Mantle spots & blush (brighter rosy blush when petted)
     const blushAlpha = 0.3 + (b.petGlow || 0) * 0.4;
@@ -356,9 +435,25 @@ class OctopusBody {
     this.circle(37, 17, 8 + (b.petGlow || 0) * 2, `rgba(230,50,90,${blushAlpha})`);
     x.restore();
 
-    // Eyes (happy squint on petting, blink on sleep)
-    const blink = b.state === 'спит' || t % 4 < 0.13;
+    // Eyes (natural random blink, double blink on fear spike, mood & sulk lids & pupils)
+    if (b.fear > 0.5 && this.prevFear <= 0.5) {
+      this.blinkUntil = nowMs + 110;
+      this.doubleBlinkQueued = true;
+      this.nextBlinkAt = nowMs + 200; // 110ms closed -> 90ms open -> 110ms closed
+    } else if (this.doubleBlinkQueued && nowMs >= this.nextBlinkAt) {
+      this.doubleBlinkQueued = false;
+      this.blinkUntil = nowMs + 110;
+      this.nextBlinkAt = nowMs + 2000 + Math.random() * 4000;
+    } else if (nowMs >= this.nextBlinkAt) {
+      this.blinkUntil = nowMs + 130;
+      this.nextBlinkAt = nowMs + 2000 + Math.random() * 4000;
+    }
+    this.prevFear = b.fear;
+
+    const blink = b.state === 'спит' || nowMs < this.blinkUntil;
     const happySquint = b.petGlow > 0.35;
+    const moodName = b.mood ? b.mood.name : 'спокойное';
+    const pupilScale = moodName === 'игривое' ? 1.1 : (moodName === 'подозрительное' ? 0.85 : 1.0);
     const look = b.getLookPoint(mouse, performance.now(), debugVision?.inputAvoidZone);
     [-19, 19].forEach((o) => {
       const ex = b.head.x + o * S;
@@ -387,8 +482,8 @@ class OctopusBody {
       x.ellipse(
         ex + Math.cos(n) * 5 * S,
         ey + Math.sin(n) * 5 * S,
-        8 * S,
-        (b.state === 'прячется' ? 7 : 4.5) * S,
+        8 * S * pupilScale,
+        (b.state === 'прячется' ? 7 : 4.5) * S * pupilScale,
         0,
         0,
         Math.PI * 2
@@ -400,7 +495,67 @@ class OctopusBody {
         2 * S,
         '#fff'
       );
+      if (moodName === 'игривое') {
+        this.circle(
+          ex + Math.cos(n) * 5 * S + 3 * S,
+          ey + Math.sin(n) * 5 * S + 2 * S,
+          1.2 * S,
+          '#fff'
+        );
+      }
+
+      if (moodName === 'ленивое' || b.state === 'обиделся') {
+        x.save();
+        x.beginPath();
+        x.arc(ex, ey, r + 0.5 * S, 0, Math.PI * 2);
+        x.clip();
+        x.fillStyle = this.skin(72);
+        x.fillRect(ex - r - 2 * S, ey - r - 2 * S, (r + 2 * S) * 2, r * (b.state === 'обиделся' ? 0.62 : 0.72));
+        x.strokeStyle = this.LINE;
+        x.lineWidth = 2 * S;
+        x.beginPath();
+        const lidY = ey - r * (b.state === 'обиделся' ? 0.38 : 0.28);
+        x.moveTo(ex - r, lidY);
+        x.lineTo(ex + r, lidY);
+        x.stroke();
+        x.restore();
+      } else if (moodName === 'подозрительное') {
+        const outerY = ey - r * 0.55;
+        const innerY = ey - r * 0.2;
+        const leftY = o < 0 ? outerY : innerY;
+        const rightY = o < 0 ? innerY : outerY;
+        x.save();
+        x.beginPath();
+        x.arc(ex, ey, r + 0.5 * S, 0, Math.PI * 2);
+        x.clip();
+        x.fillStyle = this.skin(66);
+        x.beginPath();
+        x.moveTo(ex - r - 2 * S, ey - r - 2 * S);
+        x.lineTo(ex + r + 2 * S, ey - r - 2 * S);
+        x.lineTo(ex + r + 2 * S, rightY);
+        x.lineTo(ex - r - 2 * S, leftY);
+        x.closePath();
+        x.fill();
+        x.strokeStyle = this.LINE;
+        x.lineWidth = 2.2 * S;
+        x.beginPath();
+        x.moveTo(ex - r, leftY);
+        x.lineTo(ex + r, rightY);
+        x.stroke();
+        x.restore();
+      }
     });
+
+    // Accessories rendered inside head transform (translate -> scale -> rotate -> breathe)
+    if (b.accessoryId && b.accessoryId !== 'none') {
+      x.save();
+      x.translate(b.head.x, b.head.y);
+      x.scale(S, S);
+      x.rotate(lean);
+      x.scale(1 / breathe, breathe);
+      this.drawAccessory(x, b.accessoryId, t);
+      x.restore();
+    }
 
     // Mouth
     const mx = b.head.x;
@@ -408,17 +563,24 @@ class OctopusBody {
     x.strokeStyle = this.LINE;
     x.lineWidth = 3.5 * S;
     x.lineCap = 'round';
-    x.beginPath();
-    if (b.chew) {
-      for (let k = -10; k <= 10; k += 2) {
-        x.lineTo(mx + k * S, my + Math.sin(k * 0.8 + t * 28) * 2.8 * S + Math.sin(t * 14) * 1.5 * S);
-      }
-    } else if (b.state === 'прячется') {
-      x.arc(mx, my + 6 * S, 6 * S, 3.7, 5.7);
+    if (isPanting && !b.chew) {
+      x.fillStyle = this.LINE;
+      x.beginPath();
+      x.ellipse(mx, my + 1 * S, 4 * S, 5 * S, 0, 0, Math.PI * 2);
+      x.fill();
     } else {
-      x.arc(mx, my - 3 * S, 7 * S, 0.5, 2.64);
+      x.beginPath();
+      if (b.chew) {
+        for (let k = -10; k <= 10; k += 2) {
+          x.lineTo(mx + k * S, my + Math.sin(k * 0.8 + t * 28) * 2.8 * S + Math.sin(t * 14) * 1.5 * S);
+        }
+      } else if (b.state === 'прячется' || b.state === 'обиделся') {
+        x.arc(mx, my + 6 * S, 6 * S, 3.7, 5.7);
+      } else {
+        x.arc(mx, my - 3 * S, 7 * S, 0.5, 2.64);
+      }
+      x.stroke();
     }
-    x.stroke();
 
     // Held food
     b.food
@@ -437,6 +599,169 @@ class OctopusBody {
       x.fillStyle = '#f8fafc';
       x.fillText('z z z', zx, zy);
     }
+
+    this.drawBubble(nowMs);
+  }
+
+  drawAccessory(x, accessoryId, t) {
+    if (!accessoryId || accessoryId === 'none') return;
+
+    if (accessoryId === 'glasses') {
+      x.save();
+      // Left and right horn-rimmed rectangular rounded lenses
+      x.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      x.strokeStyle = '#3b2314';
+      x.lineWidth = 2.8;
+      for (const cx of [-19, 19]) {
+        x.beginPath();
+        x.roundRect(cx - 13, -12, 26, 20, 6);
+        x.fill();
+        x.stroke();
+        // Diagonal lens glare
+        x.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        x.lineWidth = 1.6;
+        x.beginPath();
+        x.moveTo(cx - 8, -7);
+        x.lineTo(cx - 3, -2);
+        x.stroke();
+        x.strokeStyle = '#3b2314';
+        x.lineWidth = 2.8;
+      }
+      // Bridge & temples
+      x.beginPath();
+      x.moveTo(-6, -3);
+      x.quadraticCurveTo(0, -6, 6, -3);
+      x.moveTo(-32, -4);
+      x.lineTo(-42, -6);
+      x.moveTo(32, -4);
+      x.lineTo(42, -6);
+      x.stroke();
+      x.restore();
+      return;
+    }
+
+    if (accessoryId === 'crown') {
+      x.save();
+      x.translate(4, -67);
+      x.rotate(-0.1 + Math.sin(t * 2) * 0.02);
+      x.fillStyle = '#facc15';
+      x.strokeStyle = '#92400e';
+      x.lineWidth = 2.4;
+      x.lineJoin = 'round';
+      x.beginPath();
+      x.moveTo(-16, 4);
+      x.lineTo(-18, -12);
+      x.lineTo(-7, -4);
+      x.lineTo(0, -16);
+      x.lineTo(7, -4);
+      x.lineTo(18, -12);
+      x.lineTo(16, 4);
+      x.closePath();
+      x.fill();
+      x.stroke();
+      this.circle(0, -4, 2.2, '#ef4444');
+      this.circle(-10, -2, 1.8, '#38bdf8');
+      this.circle(10, -2, 1.8, '#38bdf8');
+      x.restore();
+      return;
+    }
+
+    if (accessoryId === 'headphones') {
+      x.save();
+      x.strokeStyle = '#334155';
+      x.lineWidth = 5.5;
+      x.lineCap = 'round';
+      x.beginPath();
+      x.arc(0, -12, 56, Math.PI * 1.07, Math.PI * 1.93);
+      x.stroke();
+
+      // Soft cups on both sides
+      for (const side of [-1, 1]) {
+        const cx = side * 54;
+        x.fillStyle = '#1e293b';
+        x.strokeStyle = '#0f172a';
+        x.lineWidth = 2.4;
+        x.beginPath();
+        x.roundRect(cx - 8, -12, 16, 26, 7);
+        x.fill();
+        x.stroke();
+        x.fillStyle = '#38bdf8';
+        x.beginPath();
+        x.arc(cx + side * 1, 1, 4, 0, Math.PI * 2);
+        x.fill();
+      }
+      x.restore();
+      return;
+    }
+
+    if (accessoryId === 'tophat') {
+      x.save();
+      x.translate(2, -67);
+      x.rotate(-0.07);
+      x.fillStyle = '#1e293b';
+      x.strokeStyle = '#0f172a';
+      x.lineWidth = 2.5;
+      // Crown
+      x.beginPath();
+      x.roundRect(-14, -26, 28, 26, 3);
+      x.fill();
+      x.stroke();
+      // Band tinted gently with chameleon skin hue
+      x.fillStyle = this.skin(55);
+      x.fillRect(-13.5, -7, 27, 5);
+      // Brim
+      x.fillStyle = '#1e293b';
+      x.beginPath();
+      x.ellipse(0, 0, 24, 4.5, 0, 0, Math.PI * 2);
+      x.fill();
+      x.stroke();
+      x.restore();
+    }
+  }
+
+  drawBubble(now) {
+    const b = this.brain;
+    if (!b.bubble) return;
+    if (now >= b.bubble.until) {
+      b.bubble = null;
+      return;
+    }
+
+    const S = b.S;
+    const age = Math.max(0, now - b.bubble.bornAt);
+    const rem = Math.max(0, b.bubble.until - now);
+    const alpha = Math.max(0, Math.min(1, age / 150, rem / 300));
+    if (alpha <= 0.01) return;
+
+    const totalDur = Math.max(1, b.bubble.until - b.bubble.bornAt);
+    const floatOffset = Math.min(1, age / totalDur) * 4 * S;
+
+    const x = this.ctx;
+    x.save();
+    x.globalAlpha = alpha;
+    x.font = `600 ${Math.max(11, Math.round(13 * (0.7 + S * 0.6)))}px system-ui, -apple-system, sans-serif`;
+    const padX = 9;
+    const boxH = 22;
+    const textW = x.measureText(b.bubble.text).width;
+    const boxW = Math.max(26, textW + padX * 2);
+    const minX = 24 + boxW / 2;
+    const maxX = Math.max(minX, b.W - 24 - boxW / 2);
+    const bx = Math.max(minX, Math.min(maxX, b.head.x));
+    const by = Math.max(28, Math.min(b.H - 24, b.head.y - 74 * S - floatOffset));
+
+    x.fillStyle = 'rgba(15, 23, 42, 0.86)';
+    x.strokeStyle = 'rgba(248, 250, 252, 0.38)';
+    x.lineWidth = 1.25;
+    x.beginPath();
+    x.roundRect(bx - boxW / 2, by - boxH / 2, boxW, boxH, 10);
+    x.fill();
+    x.stroke();
+
+    x.fillStyle = '#f8fafc';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(b.bubble.text, bx, by + 0.5);
+    x.restore();
   }
 }
 
