@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Octopet: Local AI Friend</title>
+  <link rel="icon" type="image/png" href="./assets/icon128.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="container">
+    <section class="hero">
+      <img class="hero-icon" src="./assets/icon128.png" alt="Octopet icon" width="72" height="72" />
+      <h1>Octopet: Local AI Friend</h1>
+      <p class="hero-tagline">
+        An autonomous octopus companion living in your browser, powered by a local ONNX neural network —
+        with zero cloud LLMs, subscriptions, or external data transmission.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/SamuelsPlace/octopet/releases">
+          Coming soon to Chrome Web Store
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/SamuelsPlace/octopet">
+          View on GitHub
+        </a>
+      </div>
+    </section>
+
+    <section class="preview-card" aria-label="Octopet live page preview">
+      <div class="preview-frame">
+        <svg viewBox="0 0 840 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Octopet interacting on top of a web page">
+          <rect width="840" height="360" fill="#ffffff" />
+          <!-- Simulated browser bar -->
+          <rect width="840" height="36" fill="#f1f5f9" />
+          <circle cx="20" cy="18" r="5" fill="#cbd5e1" />
+          <circle cx="38" cy="18" r="5" fill="#cbd5e1" />
+          <circle cx="56" cy="18" r="5" fill="#cbd5e1" />
+          <rect x="84" y="9" width="340" height="18" rx="9" fill="#ffffff" stroke="#e2e8f0" />
+          <!-- Simulated article layout -->
+          <rect x="64" y="68" width="290" height="22" rx="4" fill="#e2e8f0" />
+          <rect x="64" y="106" width="430" height="12" rx="3" fill="#f1f5f9" />
+          <rect x="64" y="128" width="400" height="12" rx="3" fill="#f1f5f9" />
+          <rect x="64" y="150" width="370" height="12" rx="3" fill="#f1f5f9" />
+          <rect x="64" y="188" width="128" height="36" rx="8" fill="#e0f2fe" stroke="#bae6fd" />
+          <rect x="208" y="188" width="128" height="36" rx="8" fill="#f1f5f9" stroke="#e2e8f0" />
+          <rect x="64" y="248" width="420" height="72" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-dasharray="6 4" />
+          <!-- Food crumbs -->
+          <circle cx="530" cy="240" r="7" fill="#f59e0b" />
+          <circle cx="482" cy="212" r="5" fill="#34d399" />
+          <!-- Procedural Octopet -->
+          <g transform="translate(640, 195)">
+            <!-- Back tentacles -->
+            <path d="M-26 24 Q-42 62 -54 78" stroke="#14202b" stroke-width="11" stroke-linecap="round" fill="none" />
+            <path d="M-26 24 Q-42 62 -54 78" stroke="#47b8cc" stroke-width="6" stroke-linecap="round" fill="none" />
+            <path d="M26 24 Q42 62 54 78" stroke="#14202b" stroke-width="11" stroke-linecap="round" fill="none" />
+            <path d="M26 24 Q42 62 54 78" stroke="#47b8cc" stroke-width="6" stroke-linecap="round" fill="none" />
+            <!-- Front tentacles -->
+            <path d="M-14 28 Q-18 68 -24 88" stroke="#14202b" stroke-width="12" stroke-linecap="round" fill="none" />
+            <path d="M-14 28 Q-18 68 -24 88" stroke="#67e8f9" stroke-width="7" stroke-linecap="round" fill="none" />
+            <path d="M14 28 Q18 68 24 88" stroke="#14202b" stroke-width="12" stroke-linecap="round" fill="none" />
+            <path d="M14 28 Q18 68 24 88" stroke="#67e8f9" stroke-width="7" stroke-linecap="round" fill="none" />
+            <!-- Mantle -->
+            <path d="M-46 24 C-86 -86, 86 -86, 46 24 C28 42, -28 42, -46 24 Z" fill="#67e8f9" stroke="#14202b" stroke-width="4" />
+            <circle cx="18" cy="-40" r="7" fill="#47b8cc" />
+            <circle cx="30" cy="-24" r="4" fill="#47b8cc" />
+            <circle cx="-30" cy="14" r="6" fill="rgba(230,50,90,0.28)" />
+            <circle cx="30" cy="14" r="6" fill="rgba(230,50,90,0.28)" />
+            <!-- Eyes -->
+            <circle cx="-16" cy="-2" r="11.5" fill="#fffdf2" stroke="#14202b" stroke-width="1.5" />
+            <circle cx="16" cy="-2" r="11.5" fill="#fffdf2" stroke="#14202b" stroke-width="1.5" />
+            <ellipse cx="-19" cy="-1" rx="6" ry="3.8" fill="#14202b" />
+            <ellipse cx="13" cy="-1" rx="6" ry="3.8" fill="#14202b" />
+            <circle cx="-21" cy="-2.5" r="1.8" fill="#ffffff" />
+            <circle cx="11" cy="-2.5" r="1.8" fill="#ffffff" />
+          </g>
+        </svg>
+      </div>
+      <p class="preview-caption">
+        Octopet lives right on top of your open web pages, reacting to layout elements, your cursor, and treats.
+      </p>
+    </section>
+
+    <section class="features">
+      <article class="feature-card">
+        <h2>Local ONNX Brain</h2>
+        <p>
+          The entire neural network and WebAssembly runtime execute locally inside your browser with zero requests to external servers.
+        </p>
+      </article>
+      <article class="feature-card">
+        <h2>14 Organic Behaviors</h2>
+        <p>
+          Explores page elements, reacts to your cursor, hides in camouflage, and shifts moods, personality presets, and accessories.
+        </p>
+      </article>
+      <article class="feature-card">
+        <h2>Respects Your Focus</h2>
+        <p>
+          Instant sleep mode, one-click disable per website, <code>Alt + Click</code> feeding, and an optional vision vector overlay.
+        </p>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>MIT License · © 2026 SamuelsPlace</span>
+      <div class="footer-links">
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="https://github.com/SamuelsPlace/octopet">GitHub</a>
+        <a href="https://github.com/SamuelsPlace/octopet/issues">Contact / Issues</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

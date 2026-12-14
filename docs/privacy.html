@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — Octopet: Local AI Friend</title>
+  <link rel="icon" type="image/png" href="./assets/icon128.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="container">
+    <nav class="doc-nav">
+      <a href="./index.html">← Back to Octopet</a>
+    </nav>
+
+    <article class="doc-card">
+      <h1>Privacy Policy — Octopet: Local AI Friend</h1>
+      <div class="doc-meta">Effective Date: December 15, 2026</div>
+
+      <p>
+        <strong>Octopet: Local AI Friend</strong> is built with user privacy as a foundational requirement.
+      </p>
+
+      <h2>1. No Data Collection</h2>
+      <p>
+        Octopet: Local AI Friend does <strong>not</strong> collect, store on remote servers, sell, or transmit any personal data,
+        browsing history, page contents, keystrokes, or analytics/telemetry.
+      </p>
+
+      <h2>2. 100% Local AI Processing</h2>
+      <ul>
+        <li>
+          The ONNX neural network (<code>models/pet_brain_v3.onnx</code> via ONNX Runtime Web) runs exclusively locally inside your browser.
+        </li>
+        <li>
+          Page element geometry and types (e.g., buttons, headings, images) are read strictly in memory on the active tab to calculate pet behavior and are never sent anywhere.
+        </li>
+      </ul>
+
+      <h2>3. Local Browser Storage</h2>
+      <p>
+        The extension uses Chrome's built-in <code>chrome.storage.local</code> and <code>chrome.storage.session</code> APIs solely to store settings on your own device:
+      </p>
+      <ul>
+        <li>Selected personality preset, accessory, and vision vector toggle.</li>
+        <li>List of websites where you chose to disable the pet.</li>
+        <li>Local pet memory (element affinities and learned topics), which can be cleared anytime from the popup.</li>
+      </ul>
+
+      <h2>4. Extension Permissions</h2>
+      <p>
+        Access to tabs and page scripting (<code>tabs</code>, <code>scripting</code>, <code>host_permissions</code>) is used exclusively to render the octopus companion on web pages you visit, analyze local layout geometry in memory, and allow the pet to move between open tabs. <code>offscreen</code> hosts the local WebAssembly ONNX session, and <code>storage</code> / <code>alarms</code> persist local preferences and manage idle timers.
+      </p>
+
+      <h2>5. Contact &amp; Updates</h2>
+      <p>
+        If you have questions as a user or Chrome Web Store reviewer, please open an issue in the GitHub repository:
+        <a href="https://github.com/SamuelsPlace/octopet/issues">github.com/SamuelsPlace/octopet/issues</a>.
+      </p>
+    </article>
+
+    <footer class="footer">
+      <span>MIT License · © 2026 SamuelsPlace</span>
+      <div class="footer-links">
+        <a href="./index.html">Home</a>
+        <a href="https://github.com/SamuelsPlace/octopet">GitHub</a>
+        <a href="https://github.com/SamuelsPlace/octopet/issues">Contact / Issues</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>
