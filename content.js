@@ -517,7 +517,7 @@
     }
 
     if (window.PetObjects && worldActions && Array.isArray(worldActions.trophies)) {
-      window.PetObjects.step(worldActions.trophies, dt, brain.W, brain.H, brain.head);
+      window.PetObjects.step(worldActions.trophies, dt, brain.W, brain.H, brain.head, now);
       for (const o of worldActions.trophies) {
         if (o.held) continue;
         if (Math.hypot(o.x - brain.head.x, o.y - brain.head.y) < 40 * brain.S) {
@@ -529,11 +529,13 @@
             o.vy = -140;
             brain.boredom = Math.max(0, brain.boredom - 0.12);
           } else if (!o.alive) {
+            o.towerBase = null;
             o.vx = brain.head.vx * 4 + (o.x - brain.head.x) * 3;
             o.vy = -200;
           }
         }
       }
+      worldActions.checkPairCollisions(brain, now);
 
       if (activities && !activities.isActive(now) && !pendingDecision && !brain.activeTarget && !dragState && brain.state === 'гуляет' && brain.fear < 0.2) {
         const aliveTarget = worldActions.trophies.find((o) => o.alive && !o.held);
@@ -552,7 +554,8 @@
       scanMs: sensorSnapshot.scanMs || 0,
       decisionInfo: onnxBrain ? onnxBrain.lastDecisionInfo : null,
       activityName: activities && activities.isActive(now) ? activities.getLabel() : '',
-      trophies: worldActions ? worldActions.trophies : []
+      trophies: worldActions ? worldActions.trophies : [],
+      effects: worldActions ? worldActions.effects : []
     });
 
     if (stateChanged || now - lastSyncTime > 1000) {

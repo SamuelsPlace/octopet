@@ -6,6 +6,7 @@
 class PetWorldActions {
   constructor() {
     this.trophies = []; // { el, kind, ..., regrowAt }
+    this.effects = []; // { x, y, vx, vy, r, color, a }
     this.modifiedStyles = new Map(); // Map<Element, { transition, transform, filter, opacity, outline, outlineOffset }>
     this.combosCollected = {};
     this.comboCooldowns = {};
@@ -315,6 +316,7 @@ class PetWorldActions {
           h: 24,
           rot,
           archetype: resolvedConcept || 'fruit',
+          features17: f.slice(0, 17),
           stacked,
           placedAt: now,
           regrowAt
@@ -344,6 +346,7 @@ class PetWorldActions {
         h,
         rot,
         archetype: (resolvedConcept === 'berry' || resolvedConcept === 'nut') ? 'fruit' : resolvedConcept,
+        features17: f.slice(0, 17),
         stacked,
         placedAt: now,
         regrowAt
@@ -378,6 +381,7 @@ class PetWorldActions {
       h: 18,
       rot,
       archetype: resolvedConcept,
+      features17: f.slice(0, 17),
       stacked,
       placedAt: now,
       regrowAt
@@ -559,6 +563,117 @@ class PetWorldActions {
     const distinctArchetypes = new Set(this.trophies.map((t) => t.archetype));
     if (distinctArchetypes.size >= 4) {
       this.tryTriggerCombo('trophy_museum', 30000, now);
+    }
+  }
+
+  checkPairCollisions(brain, now) {
+    const list = this.trophies;
+    if (!list || list.length < 2) return;
+
+    const toRemove = new Set();
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (!a || !b || toRemove.has(a) || toRemove.has(b)) continue;
+        const rA = Math.max(a.w, a.h) / 2;
+        const rB = Math.max(b.w, b.h) / 2;
+        if (Math.hypot(a.x - b.x, a.y - b.y) > rA + rB + 4) continue;
+
+        const pair = [a.archetype, b.archetype].sort();
+        const key = `${pair[0]}+${pair[1]}`;
+        const midX = (a.x + b.x) / 2;
+        const midY = (a.y + b.y) / 2;
+        const petNear = brain && Math.hypot(midX - brain.head.x, midY - brain.head.y) < 180 * brain.S;
+
+        if (key === 'hot_crumb+screen' && this.tryTriggerCombo('pair_sprout', 30000, now)) {
+          // Sprout grows and can be eaten
+          if (brain && brain.food.length < 8) {
+            brain.food.push({ x: midX, y: Math.max(24, midY - 14), h: 120, held: false });
+          }
+          for (let k = 0; k < 10; k++) {
+            this.effects.push({
+              x: midX,
+              y: midY,
+              vx: (Math.random() - 0.5) * 90,
+              vy: -40 - Math.random() * 80,
+              r: 3 + Math.random() * 3,
+              color: k % 2 ? '#4ade80' : '#22c55e',
+              a: 1
+            });
+          }
+          if (petNear) {
+            this.recordExperience(a.features17 || [], 'consume', [0.2, 0.2, 0.2, 0.05, 0.2], [0.85, 0.4, 0.5, 0.0, 0.75], now);
+          }
+        } else if (key === 'bubble+thorn' && this.tryTriggerCombo('pair_pop', 30000, now)) {
+          // Bubble pops with splashes
+          const bubble = a.archetype === 'bubble' ? a : b;
+          for (let k = 0; k < 14; k++) {
+            const ang = (Math.PI * 2 * k) / 14;
+            const spd = 60 + Math.random() * 110;
+            this.effects.push({
+              x: bubble.x,
+              y: bubble.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 30,
+              r: 2.5 + Math.random() * 3,
+              color: k % 2 ? '#38bdf8' : '#bae6fd',
+              a: 1
+            });
+          }
+          if (bubble.el) this.restoreElementStyle(bubble.el);
+          toRemove.add(bubble);
+          if (petNear) {
+            this.recordExperience(bubble.features17 || [], 'touch', [0.0, 0.4, 0.0, 0.05, 0.3], [0.0, 0.5, 0.0, 0.2, 0.85], now);
+          }
+        } else if (key === 'nut+nut' && !a.towerBase && !b.towerBase && this.tryTriggerCombo('pair_tower', 30000, now)) {
+          // Stack two nuts into a tower that can be knocked down
+          const bottom = a.y >= b.y ? a : b;
+          const top = bottom === a ? b : a;
+          bottom.vx = 0;
+          bottom.vy = 0;
+          bottom.rot = 0;
+          top.towerBase = bottom;
+          top.towerUntil = now + 8000;
+          top.held = false;
+          top.x = bottom.x;
+          top.y = bottom.y - (bottom.h + top.h) / 2;
+          top.vx = 0;
+          top.vy = 0;
+          top.rot = 0;
+          for (let k = 0; k < 8; k++) {
+            this.effects.push({
+              x: top.x,
+              y: top.y,
+              vx: (Math.random() - 0.5) * 70,
+              vy: -30 - Math.random() * 50,
+              r: 2.5,
+              color: '#facc15',
+              a: 1
+            });
+          }
+          if (petNear) {
+            this.recordExperience(top.features17 || [], 'stack', [0.0, 0.2, 0.4, 0.05, 0.2], [0.0, 0.6, 0.9, 0.0, 0.7], now);
+          }
+        }
+      }
+    }
+
+    if (toRemove.size > 0) {
+      this.trophies = list.filter((item) => !toRemove.has(item));
+    }
+
+    // Step visual effects
+    if (this.effects.length > 0) {
+      const nextEffects = [];
+      for (const ef of this.effects) {
+        ef.x += ef.vx * 0.016;
+        ef.y += ef.vy * 0.016;
+        ef.vy += 200 * 0.016;
+        ef.a -= 0.025;
+        if (ef.a > 0.02) nextEffects.push(ef);
+      }
+      this.effects = nextEffects;
     }
   }
 

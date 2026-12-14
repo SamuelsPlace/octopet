@@ -4,9 +4,21 @@
   if (window.PetObjects) return;
 
   window.PetObjects = {
-    step(list, dt, W, H, petHead) {
+    step(list, dt, W, H, petHead, now = performance.now()) {
       for (const o of list) {
         if (o.held) continue;
+        if (o.towerBase && o.towerUntil > now) {
+          if (!list.includes(o.towerBase) || o.towerBase.held || Math.hypot(o.towerBase.vx || 0, o.towerBase.vy || 0) > 45) {
+            o.towerBase = null;
+          } else {
+            o.x = o.towerBase.x;
+            o.y = o.towerBase.y - (o.towerBase.h + o.h) / 2;
+            o.vx = 0;
+            o.vy = 0;
+            o.rot = 0;
+            continue;
+          }
+        }
         o.vx = o.vx || 0;
         o.vy = o.vy || 0;
         const r = Math.max(o.w, o.h) / 2;

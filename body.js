@@ -271,6 +271,16 @@ class OctopusBody {
       }
     }
 
+    // Draw combo splash/sprout effects
+    if (debugVision && Array.isArray(debugVision.effects)) {
+      for (const ef of debugVision.effects) {
+        x.save();
+        x.globalAlpha = Math.max(0, Math.min(1, ef.a));
+        this.circle(ef.x, ef.y, ef.r, ef.color);
+        x.restore();
+      }
+    }
+
     // Food
     b.food.forEach((f) => {
       this.circle(f.x, f.y + Math.sin(t * 3 + f.h) * 3, 9 * S, `hsl(${f.h},80%,60%)`);
