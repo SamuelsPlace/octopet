@@ -490,12 +490,28 @@
     }
 
     if (window.PetObjects && worldActions && Array.isArray(worldActions.trophies)) {
-      window.PetObjects.step(worldActions.trophies, dt, brain.W, brain.H);
+      window.PetObjects.step(worldActions.trophies, dt, brain.W, brain.H, brain.head);
       for (const o of worldActions.trophies) {
         if (o.held) continue;
         if (Math.hypot(o.x - brain.head.x, o.y - brain.head.y) < 40 * brain.S) {
-          o.vx = brain.head.vx * 4 + (o.x - brain.head.x) * 3;
-          o.vy = -200;
+          if (o.alive && o.restTimer > 0) {
+            // Caught exhausted living trophy
+            o.restTimer = 0;
+            o.tired = 0;
+            o.vx = brain.head.vx * 3 + (o.x - brain.head.x) * 4;
+            o.vy = -140;
+            brain.boredom = Math.max(0, brain.boredom - 0.12);
+          } else if (!o.alive) {
+            o.vx = brain.head.vx * 4 + (o.x - brain.head.x) * 3;
+            o.vy = -200;
+          }
+        }
+      }
+
+      if (!pendingDecision && !brain.activeTarget && !dragState && brain.state === 'гуляет' && brain.fear < 0.2) {
+        const aliveTarget = worldActions.trophies.find((o) => o.alive && !o.held);
+        if (aliveTarget && (!inputAvoidZone || !sensors || sensors.distToRect(aliveTarget.x, aliveTarget.y, inputAvoidZone) >= 200)) {
+          brain.setActiveTarget(aliveTarget.x, aliveTarget.y, 1000);
         }
       }
     }

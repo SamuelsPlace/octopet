@@ -262,6 +262,19 @@ class PetWorldActions {
   }
 
   createTrophyVisual(target, brain, concept, stacked, now) {
+    const trophy = this.createTrophyVisualBase(target, brain, concept, stacked, now);
+    if (trophy && (trophy.archetype === 'bubble' || trophy.archetype === 'fruit')) {
+      const aliveCount = this.trophies.filter((t) => t.alive).length;
+      if (aliveCount < 3) {
+        trophy.alive = true;
+        trophy.tired = 0;
+        trophy.restTimer = 0;
+      }
+    }
+    return trophy;
+  }
+
+  createTrophyVisualBase(target, brain, concept, stacked, now) {
     const el = target.el;
     const f = target.features || [];
     const rot = ((Math.random() * 30 - 15) * Math.PI) / 180;
